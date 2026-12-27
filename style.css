@@ -1498,7 +1498,7 @@ input[type=number] {
     flex-wrap: nowrap;
     gap: 5px;
     margin-top: 8px;
-    height: 26px;
+    height: 34px;
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
@@ -1511,20 +1511,47 @@ input[type=number] {
     border: 1px solid var(--border-strong);
     background: var(--surface-2);
     color: var(--text-2);
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     border-radius: 20px;
-    padding: 3px 5px 3px 10px;
+    padding: 3px 4px 3px 4px;
+    font-variant-numeric: tabular-nums;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.calc-item-n {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 10px;
+    background: var(--surface-3);
+    color: var(--text-3);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+}
+
+.calc-item.is-selected {
+    border-color: var(--accent);
+    background: rgba(var(--accent-rgb), 0.14);
+    color: var(--text);
+}
+
+.calc-item.is-selected .calc-item-n {
+    background: var(--accent);
+    color: var(--accent-contrast);
 }
 
 .calc-item-remove {
-    width: 17px;
-    height: 17px;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
     border: none;
     border-radius: 50%;
     background: var(--surface-3);
     color: var(--text-3);
-    font-size: 12px;
+    font-size: 15px;
     line-height: 1;
     padding: 0;
 }
@@ -1686,11 +1713,24 @@ input[type=number] {
     border-bottom: none;
 }
 
+.calc-history-row .info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
 .calc-history-row .expr {
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.calc-history-row .when {
+    font-size: 11px;
+    color: var(--text-3);
+    opacity: 0.75;
 }
 
 .calc-history-row .res {
@@ -2710,6 +2750,11 @@ a.settings-row-btn {
 .calc-item,
 .calc-expression.is-editable {
     cursor: pointer;
+}
+
+.calc-expression.is-hint {
+    color: var(--accent-ink);
+    font-weight: 600;
 }
 
 .calc-expression.is-editable {

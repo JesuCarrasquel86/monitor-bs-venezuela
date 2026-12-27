@@ -4,7 +4,7 @@
 
 'use strict';
 
-const APP_VERSION = '3.4.0';
+const APP_VERSION = '3.5.0';
 console.log(`monitor-bs-vz v${APP_VERSION} starting...`);
 
 // ── Claves de almacenamiento (se conservan las de versiones anteriores) ──
@@ -16,6 +16,7 @@ const KEYS = {
     historicosAt: 'monitor-dolar-historicos-at',
     customRate: 'monitor-dolar-custom-rate',
     calcHistory: 'monitor-dolar-calc-history',
+    calcState: 'monitor-dolar-calc-state',
     gapThreshold: 'monitor-dolar-gap-threshold',
     gapAlertSent: 'monitor-dolar-gap-alert-sent',
     notifications: 'notifications-enabled',
@@ -1132,6 +1133,7 @@ let calcEchoExpr = ''; // la operación que produjo el resultado, tras pulsar "=
 let calcEchoRaw = ''; // esa misma operación en formato interno, para volver a editarla
 let calcCursor = null; // posición del cursor dentro de calcExpr; null = al final
 let calcTail = ''; // lo que queda a la derecha del cursor mientras se aplica una tecla
+let calcSel = null; // índice del sumando tocado en la lista: la próxima cifra lo reemplaza
 
 const CALC_DISPLAY_MAP = { '.': ',', '*': '×', '/': '÷', '-': '−', '~': '-' };
 const toCalcDisplay = (s) => s.replace(/[.*/\-~]/g, (ch) => CALC_DISPLAY_MAP[ch]);
@@ -1277,6 +1279,7 @@ const calcCursorFromTap = (e) => {
 };
 
 const setCalcCursor = (pos) => {
+    calcSel = null;
     if (calcJustEvaluated) { calcJustEvaluated = false; calcEchoExpr = ''; }
     calcCursor = Math.max(0, Math.min(pos, calcExpr.length));
     if (calcCursor === calcExpr.length) calcCursor = null;
@@ -1289,6 +1292,7 @@ const setCalcCursor = (pos) => {
 const CALC_NUM = '(?:\\d+\\.?\\d*|\\.\\d+)%?';
 const CALC_VALID = new RegExp(`^(?:~?${CALC_NUM}(?:[+\\-*/]~?${CALC_NUM})*(?:[+\\-*/]~?)?|~)?$`);
 const calcEdit = (edit) => {
+    calcSel = null;
     if (calcJustEvaluated) calcCursor = null;
     const before = calcExpr;
     const beforeCursor = calcCursor;
@@ -1321,7 +1325,9 @@ const renderCalc = () => {
         const live = /[+\-*/%]/.test(complete) ? calcEvaluate(complete) : null;
         if (live !== null) sub = `= ${formatCalc(live)}`;
     }
+    if (calcSelRange()) sub = 'Escribe el precio correcto · ⌫ lo quita';
     setText('calc-expression', sub);
+    $('calc-expression')?.classList.toggle('is-hint', calcSel !== null);
     $('calc-expression')?.classList.toggle('is-editable', calcJustEvaluated && Boolean(calcEchoRaw));
     const mainEl = $('calc-main');
     if (mainEl) {
@@ -1329,6 +1335,7 @@ const renderCalc = () => {
         fitCalcMain(mainEl);
     }
     renderCalcItems();
+    saveCalcState();
 
     // Las tasas que ya están en la operación se marcan (tocarlas otra vez las quita)
     const tokens = calcJustEvaluated ? [] : calcTokenize(calcExpr);
@@ -1337,7 +1344,21 @@ const renderCalc = () => {
     });
 };
 
-const calcDigit = (d) => calcEdit(() => {
+const calcDigit = (d) => {
+    // Con un sumando tocado, la cifra empieza su precio nuevo en el mismo lugar
+    const range = calcSelRange();
+    if (range) {
+        const before = calcExpr;
+        calcExpr = calcExpr.slice(0, range[0]) + calcExpr.slice(range[1]);
+        calcCursor = range[0];
+        calcEditDigit(d);
+        if (!CALC_VALID.test(calcExpr)) { calcExpr = before; calcCursor = null; renderCalc(); }
+        return;
+    }
+    calcEditDigit(d);
+};
+
+const calcEditDigit = (d) => calcEdit(() => {
     calcEchoExpr = '';
     if (calcJustEvaluated) { calcExpr = ''; calcJustEvaluated = false; }
     if (calcLast() === '%') return; // "%" cierra el número; hace falta un operador para seguir
@@ -1356,8 +1377,9 @@ const calcDigit = (d) => calcEdit(() => {
 const calcOperator = (op) => calcEdit(() => {
     calcEchoExpr = '';
     calcJustEvaluated = false;
-    // Cursor justo antes de un operador: la tecla lo reemplaza
-    if (isCalcOp(calcTail[0]) && /[\d.%]$/.test(calcExpr)) calcTail = calcTail.slice(1);
+    // Cursor al final de un número que se corrigió en medio: se terminó de
+    // corregir y se sigue agregando al final de la operación
+    if (isCalcOp(calcTail[0]) && /[\d.%]$/.test(calcExpr)) { calcExpr += calcTail; calcTail = ''; }
     const last = calcLast();
     if (!calcExpr) {
         if (op === '-') calcExpr = '~';
@@ -1390,14 +1412,26 @@ const calcToggleSign = () => calcEdit(() => {
     calcExpr = calcExpr.slice(0, start) + (m[1] ? '' : '~') + m[2];
 });
 
-// Borra lo que está a la izquierda del cursor
-const calcBackspace = () => calcEdit(() => {
-    calcEchoExpr = '';
-    calcJustEvaluated = false;
-    calcExpr = calcExpr.slice(0, -1);
-});
+// Borra lo que está a la izquierda del cursor. Si así se borra por completo un
+// número en medio, también se va su operador ("5 + 3| + 8" → "5| + 8").
+const calcBackspace = () => {
+    if (calcSel !== null) { calcRemoveItem(calcSel); return; }
+    calcEdit(() => {
+        calcEchoExpr = '';
+        calcJustEvaluated = false;
+        calcExpr = calcExpr.slice(0, -1);
+        if (!isCalcOp(calcTail[0])) return;
+        const orphan = calcExpr.match(/(?:^|[+\-*/])~?$/)?.[0];
+        if (orphan === undefined) return;
+        calcExpr = calcExpr.slice(0, calcExpr.length - orphan.length);
+        if (!calcExpr) calcTail = calcTail.slice(1);
+    });
+};
 
 const calcClear = () => {
+    // Una operación sin terminar se guarda en el historial antes de borrarla
+    if (!calcJustEvaluated) saveCalcDraft();
+    calcSel = null;
     calcEchoExpr = '';
     calcJustEvaluated = false;
     calcCursor = null;
@@ -1426,7 +1460,8 @@ const calcEquals = () => {
     const shown = formatExpr(complete);
     calcEchoExpr = `${shown} =`;
     calcEchoRaw = complete;
-    saveCalcHistoryEntry(shown, v);
+    saveCalcHistoryEntry(shown, v, complete);
+    calcSel = null;
     calcExpr = numToCalcExpr(v);
     calcCursor = null;
     calcJustEvaluated = true;
@@ -1437,6 +1472,7 @@ const calcEquals = () => {
 // Tras "=", tocar la operación de arriba la devuelve para corregirla
 const calcReopenEcho = () => {
     if (!calcJustEvaluated || !calcEchoRaw) return;
+    calcSel = null;
     calcExpr = calcEchoRaw;
     calcEchoExpr = '';
     calcCursor = null;
@@ -1447,6 +1483,7 @@ const calcReopenEcho = () => {
 // Inserta un número (tasa, valor pegado): si ya hay un número delante, multiplica.
 // Siempre va al final, aunque el cursor esté en medio.
 const calcInsertNumber = (n) => {
+    calcSel = null;
     calcCursor = null;
     calcEchoExpr = '';
     let s = numToCalcExpr(n);
@@ -1470,6 +1507,7 @@ const calcRemoveToken = (token) => {
     const tokens = calcTokenize(calcExpr);
     const idx = tokens.lastIndexOf(token);
     if (idx === -1) return false;
+    calcSel = null;
     if (idx > 0) tokens.splice(idx - 1, 2);
     else tokens.splice(0, tokens.length > 1 ? 2 : 1);
     calcExpr = tokens.join('');
@@ -1479,8 +1517,28 @@ const calcRemoveToken = (token) => {
     return true;
 };
 
-// ── Modo "canasta": cada sumando como chip removible ──
+// ── Modo "canasta": cada sumando como chip para corregirlo o quitarlo ──
 const getCalcItems = () => (/^[\d.]+(\+[\d.]+)+$/.test(calcExpr) ? calcExpr.split('+') : null);
+
+// Posición [inicio, fin] en calcExpr del sumando tocado
+const calcSelRange = () => {
+    const items = calcSel === null ? null : getCalcItems();
+    if (!items || !items[calcSel]) { calcSel = null; return null; }
+    const start = items.slice(0, calcSel).join('+').length + (calcSel ? 1 : 0);
+    return [start, start + items[calcSel].length];
+};
+
+const calcRemoveItem = (idx) => {
+    const parts = getCalcItems();
+    calcSel = null;
+    if (!parts) return;
+    parts.splice(idx, 1);
+    calcExpr = parts.join('+');
+    calcCursor = null;
+    calcEchoExpr = '';
+    calcJustEvaluated = false;
+    renderCalc();
+};
 
 const renderCalcItems = () => {
     const wrap = $('calc-items');
@@ -1489,32 +1547,58 @@ const renderCalcItems = () => {
     // La fila conserva su espacio aunque esté vacía, para que el teclado no se mueva
     wrap.classList.toggle('is-empty', !items);
     wrap.innerHTML = '';
-    if (!items) return;
+    if (!items) { calcSel = null; return; }
     items.forEach((part, idx) => {
         const chip = document.createElement('span');
-        chip.className = 'calc-item';
-        chip.textContent = groupTyped(part);
+        chip.className = `calc-item${idx === calcSel ? ' is-selected' : ''}`;
+        const n = document.createElement('span');
+        n.className = 'calc-item-n';
+        n.textContent = idx + 1;
+        const val = document.createElement('span');
+        val.textContent = groupTyped(part);
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'calc-item-remove';
-        remove.setAttribute('aria-label', 'Quitar');
+        remove.setAttribute('aria-label', `Quitar ${groupTyped(part)}`);
         remove.textContent = '×';
         remove.addEventListener('click', (e) => {
             e.stopPropagation();
-            const parts = getCalcItems();
-            if (!parts) return;
-            parts.splice(idx, 1);
-            calcExpr = parts.join('+');
+            calcRemoveItem(idx);
+        });
+        // Tocar el sumando lo marca: la próxima cifra escribe su precio nuevo,
+        // ⌫ lo quita y "+" sigue sumando al final. Tocarlo otra vez lo desmarca.
+        chip.addEventListener('click', () => {
+            const again = calcSel === idx;
             calcCursor = null;
-            calcEchoExpr = '';
-            calcJustEvaluated = false;
+            calcSel = again ? null : idx;
             renderCalc();
         });
-        // Tocar el sumando lleva el cursor al final de ese número para corregirlo
-        chip.addEventListener('click', () => setCalcCursor(items.slice(0, idx + 1).join('+').length));
-        chip.appendChild(remove);
+        chip.append(n, val, remove);
         wrap.appendChild(chip);
     });
+    const sel = wrap.querySelector('.is-selected');
+    if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    else wrap.scrollLeft = wrap.scrollWidth; // lo último agregado a la vista
+};
+
+// ── La operación en curso se guarda para no perderla al cambiar de app ──
+const saveCalcState = () => {
+    if (!calcExpr) { store.remove(KEYS.calcState); return; }
+    store.setJSON(KEYS.calcState, {
+        expr: calcExpr, cursor: calcCursor, done: calcJustEvaluated,
+        echo: calcEchoExpr, echoRaw: calcEchoRaw, at: Date.now(),
+    });
+};
+
+const restoreCalcState = () => {
+    const st = store.getJSON(KEYS.calcState, null);
+    if (!st || typeof st.expr !== 'string' || !CALC_VALID.test(st.expr)) return;
+    calcExpr = st.expr;
+    calcJustEvaluated = Boolean(st.done);
+    calcEchoExpr = typeof st.echo === 'string' ? st.echo : '';
+    calcEchoRaw = typeof st.echoRaw === 'string' && CALC_VALID.test(st.echoRaw) ? st.echoRaw : '';
+    const c = Number.isInteger(st.cursor) ? st.cursor : null;
+    calcCursor = c !== null && c >= 0 && c < calcExpr.length && !calcJustEvaluated ? c : null;
 };
 
 // ── Tasas listas para insertar (o quitar) ──
@@ -1557,18 +1641,34 @@ const renderCalcChips = () => {
 };
 
 // ── Historial de operaciones ──
-const CALC_HISTORY_MAX = 20;
+const CALC_HISTORY_MAX = 50;
 
 const loadCalcHistory = () => {
     const list = store.getJSON(KEYS.calcHistory, []);
     return Array.isArray(list) ? list.filter((e) => e && typeof e.value === 'number') : [];
 };
 
-const saveCalcHistoryEntry = (expr, value) => {
+// raw es la operación en formato interno, para poder reabrirla y seguir editándola
+const saveCalcHistoryEntry = (expr, value, raw) => {
     const list = loadCalcHistory();
     if (list[0] && list[0].expr === expr && list[0].value === value) return;
-    list.unshift({ expr, value });
+    list.unshift({ expr, value, raw: raw || '', at: Date.now() });
     store.setJSON(KEYS.calcHistory, list.slice(0, CALC_HISTORY_MAX));
+};
+
+// Guarda la operación en curso (si tiene algo que calcular) antes de reemplazarla
+const saveCalcDraft = () => {
+    const complete = calcExpr.replace(/[+\-*/~.]+$/, '');
+    if (!/[+\-*/%]/.test(complete)) return;
+    const v = calcEvaluate(complete);
+    if (v !== null) saveCalcHistoryEntry(formatExpr(complete), v, complete);
+};
+
+const CALC_WHEN = new Intl.DateTimeFormat('es-VE', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const calcWhen = (at) => {
+    const d = new Date(at);
+    if (!at || Number.isNaN(d.getTime())) return '';
+    try { return CALC_WHEN.format(d); } catch (e) { return ''; }
 };
 
 const renderCalcHistory = () => {
@@ -1587,19 +1687,42 @@ const renderCalcHistory = () => {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'calc-history-row';
+        const info = document.createElement('span');
+        info.className = 'info';
         const expr = document.createElement('span');
         expr.className = 'expr';
         expr.textContent = entry.expr;
+        info.appendChild(expr);
+        const when = calcWhen(entry.at);
+        if (when) {
+            const w = document.createElement('span');
+            w.className = 'when';
+            w.textContent = when;
+            info.appendChild(w);
+        }
         const res = document.createElement('span');
         res.className = 'res';
         res.textContent = `= ${formatCalc(entry.value)}`;
-        row.append(expr, res);
+        row.append(info, res);
+        row.title = 'Abrir esta operación';
+        // Abre la operación completa para seguir sumando o corregirla
         row.addEventListener('click', () => {
-            calcExpr = numToCalcExpr(entry.value);
+            const raw = typeof entry.raw === 'string' && CALC_VALID.test(entry.raw) ? entry.raw : '';
+            if (raw === calcExpr && !calcJustEvaluated) { setCalcHistoryVisible(false); return; }
+            if (!calcJustEvaluated) saveCalcDraft();
+            calcSel = null;
             calcCursor = null;
-            calcJustEvaluated = true;
-            calcEchoExpr = `${entry.expr} =`;
-            calcEchoRaw = '';
+            calcEchoRaw = raw;
+            if (raw) {
+                calcExpr = raw;
+                calcJustEvaluated = false;
+                calcEchoExpr = '';
+            } else {
+                calcExpr = numToCalcExpr(entry.value);
+                calcJustEvaluated = true;
+                calcEchoExpr = `${entry.expr} =`;
+            }
+            setCalcHistoryVisible(false);
             renderCalc();
         });
         wrap.appendChild(row);
@@ -1615,6 +1738,12 @@ const setCalcHistoryVisible = (visible) => {
 };
 
 const setupCalculator = () => {
+    restoreCalcState();
+    // Al salir de la app se guarda por si el sistema la cierra
+    const persist = () => saveCalcState();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+    window.addEventListener('pagehide', persist);
+
     openHooks['calc-sheet'] = () => {
         renderCalcChips();
         setCalcHistoryVisible(false);
@@ -1669,9 +1798,10 @@ const setupCalculator = () => {
         const v = calcPreview();
         if (v === null) { showToast('No hay un resultado para usar', true); return; }
         if (v < 0) { showToast('El monto no puede ser negativo', true); return; }
-        if (calcHasOp() || calcExpr.includes('%')) saveCalcHistoryEntry(formatExpr(calcExpr), v);
+        if (!calcJustEvaluated) saveCalcDraft();
         clearQuickActive();
         setAmount(v);
+        calcSel = null;
         calcExpr = '';
         calcCursor = null;
         calcEchoExpr = '';
@@ -1704,6 +1834,8 @@ const setupCalculator = () => {
         else if (k === 'Delete') calcClear();
         else if (k === 'ArrowLeft' && calcExpr) setCalcCursor((calcCursor ?? calcExpr.length) - 1);
         else if (k === 'ArrowRight' && calcCursor !== null) setCalcCursor(calcCursor + 1);
+        else if (k === 'End' && calcCursor !== null) setCalcCursor(calcExpr.length);
+        else if (k === 'Escape' && calcSel !== null) { calcSel = null; renderCalc(); }
         else return;
         e.preventDefault();
     });
@@ -2544,6 +2676,7 @@ const setupSettings = () => {
 //  NOVEDADES Y GUÍA DE USO
 // ══════════════════════════════════════════════════════════════
 const WHATS_NEW = [
+    { icon: 'shopping-cart', title: 'Suma tus compras sin perder nada', desc: 'Al sumar precios, toca uno en la lista de arriba para escribir el precio correcto o ⌫ para quitarlo, y sigue sumando con "+". Tu cuenta queda guardada aunque cambies de app, y el historial guarda cada operación para reabrirla.' },
     { icon: 'text-cursor-input', title: 'Corrige la operación', desc: 'En la calculadora, toca cualquier cifra para poner el cursor ahí y borrar o escribir en ese punto, sin borrar todo. Después de "=", toca la operación de arriba para volver a editarla.' },
     { icon: 'arrow-left-right', title: 'Precios reales de compra y venta', desc: 'El equivalente en USDT usa el precio de Binance P2P para comprar o para vender, según lo que elijas.' },
     { icon: 'calendar', title: 'Tasa de mañana desde las 5 pm', desc: 'Cuando el BCV ya publicó la tasa del día siguiente, desde las 5 pm se usa sola. Toca "Hoy" si prefieres la vigente.' },
