@@ -449,16 +449,15 @@
         .timeline { position: relative; display: flex; flex-direction: column; gap: 18px; padding-left: 28px; }
         /* La línea se dibuja por tramos dentro de cada tarjeta, con el mismo punto de
            origen que su círculo, para que quede centrada con cualquier zoom o escala. */
-        .rel::after { content: ""; position: absolute; left: -20px; top: -20px; bottom: -1px; width: 2px; transform: translateX(-50%); background: var(--line-2); }
-        .rel:first-child::after { top: 34px; }
-        .rel.new::after { background: linear-gradient(var(--accent), var(--line-2)); }
-        .soon::after { content: ""; position: absolute; left: -21px; top: -18px; height: calc(50% + 21px); width: 2px; transform: translateX(-50%); background: var(--line-2); }
         .rel { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 22px 24px; }
-        .rel::before { content: ""; position: absolute; z-index: 1; left: -20px; top: 34px; width: 18px; height: 18px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--bg); border: 3px solid var(--line-2); animation: relglow 6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 1s); }
-        .rel:nth-child(1) { --i: 0; } .rel:nth-child(2) { --i: 1; } .rel:nth-child(3) { --i: 2; } .rel:nth-child(4) { --i: 3; } .rel:nth-child(5) { --i: 4; } .rel:nth-child(6) { --i: 5; }
-        @keyframes relglow { 0%, 22%, 100% { border-color: var(--line-2); background: var(--bg); box-shadow: 0 0 0 0 transparent; } 8%, 12% { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft), 0 0 14px var(--accent); } }
-        .rel.new::before { border-color: var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); animation-name: relglownew; }
-        @keyframes relglownew { 0%, 22%, 100% { background: var(--bg); box-shadow: 0 0 0 6px var(--accent-soft); } 8%, 12% { background: var(--accent); box-shadow: 0 0 0 8px var(--accent-soft), 0 0 18px var(--accent); } }
+        .rel::before { content: ""; position: absolute; z-index: 1; left: -20px; top: 34px; width: 18px; height: 18px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--bg); border: 3px solid var(--line-2); transition: background .6s, border-color .6s, box-shadow .6s; }
+        .rel.new::before { border-color: var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); }
+        /* Línea: un solo trazo gris con un relleno amarillo que baja en loop.
+           JS la coloca justo en el centro de los círculos y los enciende cuando
+           el amarillo les llega. Sin JS queda la línea fija. */
+        .tl-line { position: absolute; z-index: 0; left: 8px; top: 34px; bottom: 14px; width: 2px; transform: translateX(-50%); background: var(--line-2); border-radius: 2px; pointer-events: none; }
+        .tl-fill { position: absolute; left: 0; top: 0; width: 100%; height: 0; background: linear-gradient(var(--accent), #ffd54a); border-radius: 2px; box-shadow: 0 0 10px var(--accent); }
+        .rel.lit::before { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft), 0 0 14px var(--accent); transition: background .25s, border-color .25s, box-shadow .25s; }
         .rel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
         .ver { font-size: 13px; font-weight: 800; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 4px 9px; }
         .rel.new .ver { background: var(--accent); color: var(--bg); border-color: var(--accent); }
@@ -683,6 +682,7 @@
             <p>La app se actualiza sola. Esto es lo nuevo de las últimas versiones.</p>
         </div>
         <div class="timeline">
+            <div class="tl-line" aria-hidden="true"><div class="tl-fill"></div></div>
             <article class="rel new reveal">
                 <div class="rel-head"><span class="ver">v3.6</span><h3>Escanea precios y ponle tu color</h3><span class="badge">NUEVO</span><span class="date">27 dic 2026</span></div>
                 <ul>
@@ -923,6 +923,58 @@
     $$('.key', mini).forEach((b) => b.addEventListener('click', () => press(b.dataset.k)));
     $$('.rate[data-cur]', mini).forEach((b) => b.addEventListener('click', () => { cur = b.dataset.cur; render(); }));
     $$('.chip', mini).forEach((b) => b.addEventListener('click', () => { amt = b.dataset.q; render(); }));
+
+    // Novedades: la línea se llena de amarillo de arriba a abajo, en loop, y cada
+    // círculo se enciende cuando el amarillo le llega. La línea se coloca midiendo
+    // los círculos reales, así queda centrada con cualquier zoom.
+    const tl = $('.timeline');
+    if (tl) {
+        const line = $('.tl-line', tl), fill = $('.tl-fill', line);
+        const rels = $$('.rel', tl), dot = $('.soon .dot', tl);
+        let top = 0, h = 1, stops = [];
+        const centerY = (r, t) => r.getBoundingClientRect().top + parseFloat(getComputedStyle(r).borderTopWidth) + 34 - t.top;
+        const place = () => {
+            const t = tl.getBoundingClientRect();
+            // Centro del círculo: borde interno de la tarjeta - 20 px (ver .rel::before).
+            const r0 = rels[0].getBoundingClientRect();
+            const x = r0.left + parseFloat(getComputedStyle(rels[0]).borderLeftWidth) - 20 - t.left;
+            top = centerY(rels[0], t);
+            let end = rels[rels.length - 1].getBoundingClientRect().bottom - t.top;
+            if (dot) {
+                dot.style.left = '';
+                const d = dot.getBoundingClientRect();
+                dot.style.left = (parseFloat(getComputedStyle(dot).left) + (x + t.left) - (d.left + d.width / 2)) + 'px';
+                end = d.top + d.height / 2 - t.top;
+            }
+            h = Math.max(1, end - top);
+            Object.assign(line.style, { left: x + 'px', top: top + 'px', bottom: 'auto', height: h + 'px' });
+            stops = rels.map((r) => (centerY(r, t) - top) / h);
+        };
+        place();
+        addEventListener('resize', place);
+        addEventListener('load', place);
+        // Las tarjetas entran deslizándose: se vuelve a medir cuando terminan.
+        rels.forEach((r) => r.addEventListener('transitionend', (ev) => { if (ev.target === r && ev.propertyName === 'transform') place(); }));
+        if (document.fonts) document.fonts.ready.then(place);
+        if (!reduced) {
+            const FILL = 5200, HOLD = 1200, FADE = 600, CYCLE = FILL + HOLD + FADE;
+            let t0 = 0, on = false;
+            const frame = (now) => {
+                const e = (now - t0) % CYCLE;
+                const p = e < FILL ? e / FILL : 1;
+                fill.style.height = (p * 100) + '%';
+                fill.style.opacity = e > FILL + HOLD ? 1 - (e - FILL - HOLD) / FADE : 1;
+                rels.forEach((r, i) => r.classList.toggle('lit', p >= stops[i] - 0.001 && e < FILL + HOLD));
+                if (on) requestAnimationFrame(frame);
+            };
+            new IntersectionObserver(([en]) => {
+                if (en.isIntersecting && !on) { on = true; place(); t0 = performance.now(); requestAnimationFrame(frame); }
+                else if (!en.isIntersecting) on = false;
+            }).observe(tl);
+        } else {
+            fill.style.height = '100%';
+        }
+    }
 
     // Preguntas frecuentes: abrir y cerrar con un deslizamiento suave.
     if (!reduced) $$('.faq details').forEach((d) => {
