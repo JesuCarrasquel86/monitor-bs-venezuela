@@ -4,7 +4,7 @@
 
 'use strict';
 
-const APP_VERSION = '3.5.0';
+const APP_VERSION = '3.5.3';
 console.log(`monitor-bs-vz v${APP_VERSION} starting...`);
 
 // ── Claves de almacenamiento (se conservan las de versiones anteriores) ──
@@ -12,6 +12,7 @@ const KEYS = {
     data: 'monitor-dolar-data',
     theme: 'monitor-dolar-theme',
     accent: 'monitor-dolar-accent',
+    accentCustom: 'monitor-dolar-accent-custom',
     history: 'monitor-dolar-history',
     historicosAt: 'monitor-dolar-historicos-at',
     customRate: 'monitor-dolar-custom-rate',
@@ -459,7 +460,18 @@ const applyTheme = (theme) => {
     if (meta) meta.content = theme === 'dark' ? '#0a0b0d' : '#f2f3f5';
 };
 
-const applyAccent = (accent) => {
+const DEFAULT_CUSTOM_ACCENT = '#5f8f3e';
+const getCustomAccent = () => {
+    const c = store.get(KEYS.accentCustom);
+    return /^#[0-9a-f]{6}$/i.test(c || '') ? c.toLowerCase() : DEFAULT_CUSTOM_ACCENT;
+};
+
+const applyAccent = (accent, color) => {
+    if (accent === 'custom') {
+        const hex = color || getCustomAccent();
+        store.set(KEYS.accentCustom, hex);
+        window.setCustomAccentVars?.(hex);
+    }
     document.documentElement.setAttribute('data-accent', accent);
     store.set(KEYS.accent, accent);
 };
@@ -2617,9 +2629,22 @@ const setupSettings = () => {
         syncSettingsUI();
     });
 
-    document.querySelectorAll('#accent-seg [data-accent]').forEach((b) => {
+    document.querySelectorAll('#accent-seg [data-accent="yellow"]').forEach((b) => {
         b.addEventListener('click', () => { applyAccent(b.dataset.accent); syncSettingsUI(); });
     });
+
+    // "Mi color": aplica el último color propio y abre el selector para cambiarlo.
+    const colorInput = $('accent-color-input');
+    $('accent-custom-btn')?.addEventListener('click', () => {
+        applyAccent('custom');
+        syncSettingsUI();
+        if (!colorInput) return;
+        colorInput.value = getCustomAccent();
+        try { colorInput.showPicker(); } catch (e) { colorInput.click(); }
+    });
+    const onColor = () => { applyAccent('custom', colorInput.value.toLowerCase()); syncSettingsUI(); };
+    colorInput?.addEventListener('input', onColor);
+    colorInput?.addEventListener('change', onColor);
 
     document.querySelectorAll('#view-toggle [data-view], #view-seg [data-view]').forEach((b) => {
         b.addEventListener('click', () => applyView(b.dataset.view, { animate: true }));
@@ -2706,6 +2731,7 @@ const setupSettings = () => {
 //  NOVEDADES Y GUÍA DE USO
 // ══════════════════════════════════════════════════════════════
 const WHATS_NEW = [
+    { icon: 'scan-text', title: 'Escanea precios con la cámara', desc: 'Toca el botón del escáner arriba y pon el precio dentro del recuadro: te dice cuánto es en bolívares. También puedes elegir una foto y tocar el precio. Todo se lee en tu teléfono.' },
     { icon: 'shopping-cart', title: 'Suma tus compras sin perder nada', desc: 'Al sumar precios, toca uno en la lista de arriba para escribir el precio correcto o ⌫ para quitarlo, y sigue sumando con "+". Tu cuenta queda guardada aunque cambies de app, y el historial guarda cada operación para reabrirla.' },
     { icon: 'text-cursor-input', title: 'Corrige la operación', desc: 'En la calculadora, toca cualquier cifra para poner el cursor ahí y borrar o escribir en ese punto, sin borrar todo. Después de "=", toca la operación de arriba para volver a editarla.' },
     { icon: 'arrow-left-right', title: 'Precios reales de compra y venta', desc: 'El equivalente en USDT usa el precio de Binance P2P para comprar o para vender, según lo que elijas.' },

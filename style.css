@@ -81,16 +81,16 @@
     --accent-ink: #a37800;
 }
 
-/* Acento verde (estilo Arco) */
-[data-accent="green"] {
-    --accent: #5f8f3e;
-    --accent-rgb: 95, 143, 62;
-    --accent-ink: #86c25a;
-    --accent-contrast: #ffffff;
+/* Color propio: las variables --custom-* las calcula setCustomAccentVars (index.html) */
+[data-accent="custom"] {
+    --accent: var(--custom-accent, #5f8f3e);
+    --accent-rgb: var(--custom-accent-rgb, 95, 143, 62);
+    --accent-ink: var(--custom-ink-dark, #86c25a);
+    --accent-contrast: var(--custom-contrast, #ffffff);
 }
 
-[data-theme="light"][data-accent="green"] {
-    --accent-ink: #4b7a2c;
+[data-theme="light"][data-accent="custom"] {
+    --accent-ink: var(--custom-ink-light, #4b7a2c);
 }
 
 /* =============================================
@@ -1437,7 +1437,23 @@ input[type=number] {
 }
 
 .swatch-yellow { background: #f0b90b; }
-.swatch-green { background: #5f8f3e; }
+.swatch-custom { background: conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444); }
+[data-accent="custom"] .swatch-custom { background: var(--custom-accent); }
+
+#accent-seg { position: relative; }
+
+/* Selector nativo de color, invisible: se abre desde el botón "Mi color" */
+.accent-color-input {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+    border: 0;
+    padding: 0;
+}
 
 /* ── Interruptor ── */
 .switch {
