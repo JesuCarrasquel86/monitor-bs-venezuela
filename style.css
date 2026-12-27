@@ -1440,19 +1440,27 @@ input[type=number] {
 .swatch-custom { background: conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444); }
 [data-accent="custom"] .swatch-custom { background: var(--custom-accent); }
 
-#accent-seg { position: relative; }
+/* "Mi color": el selector nativo, transparente, cubre el botón para recibir el toque */
+.accent-custom-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+}
 
-/* Selector nativo de color, invisible: se abre desde el botón "Mi color" */
+.accent-custom-wrap button { flex: 1; white-space: nowrap; }
+
 .accent-color-input {
     position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 1px;
-    height: 1px;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     opacity: 0;
-    pointer-events: none;
+    margin: 0;
     border: 0;
     padding: 0;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
 }
 
 /* ── Interruptor ── */
