@@ -4,7 +4,7 @@
                Cache-First para CDNs externos
    ============================================================ */
 
-const CACHE_NAME = 'monitor-dolar-v3.5.0';
+const CACHE_NAME = 'monitor-dolar-v3.5.1';
 const OWN_ASSETS = ['/', '/index.html', '/style.css', '/app.js', '/manifest.json',
     '/icons/icon-96.png', '/icons/icon-192.png', '/icons/icon-512.png'];
 
@@ -37,6 +37,13 @@ self.addEventListener('fetch', (event) => {
     // en la rama "Cache-First" de abajo y quedaban servidas desde caché
     // para siempre, por lo que las tasas no se refrescaban.
     if (url.hostname.includes('dolarapi.com') || url.pathname.startsWith('/api/')) return;
+
+    // Solo se guardan en caché los archivos propios y las librerías de los CDN.
+    // Cualquier otra dirección (por ejemplo los precios de Binance P2P) va directo
+    // a la red: antes caía en "Cache-First" y la app mostraba para siempre el
+    // primer precio de Binance que vio al instalarse.
+    const CACHEABLE_HOSTS = [self.location.hostname, 'cdn.jsdelivr.net', 'unpkg.com'];
+    if (event.request.method !== 'GET' || !CACHEABLE_HOSTS.includes(url.hostname)) return;
 
     // Las páginas (landing, privacidad, la app) siempre van por red primero,
     // para que nunca se quede pegada una versión vieja.
