@@ -1,0 +1,438 @@
+/* ============================================================
+   Escanear precio con la cámara
+   Lee el precio de una etiqueta con OCR (Tesseract.js) dentro del
+   propio teléfono y lo muestra convertido con las tasas de la app.
+   - Nada se envía a un servidor: el OCR corre en un Web Worker.
+   - El lector (~7 MB) se descarga solo la primera vez que se abre
+     el escáner, desde /vendor/tesseract (mismo dominio), y queda
+     guardado para usarse sin conexión.
+   Usa funciones de app.js (rates, setAmount, setCurrency, ...).
+   ============================================================ */
+(() => {
+    'use strict';
+
+    const VENDOR = new URL('/vendor/tesseract/', location.href).href;
+    const SHEET_ID = 'scan-sheet';
+    const LOOP_DELAY_MS = 350;      // pausa entre lecturas en vivo
+    const FRAME_W = 0.84;           // recuadro: fracción del ancho de la vista
+    const FRAME_H = 0.42;           // recuadro: fracción del alto de la vista
+    // Tesseract lee mejor letras medianas que gigantes: primero se lee la imagen
+    // reducida (el precio suele ser lo más grande) y, si no sale nada, más grande.
+    const PASS_WIDTHS = [640, 1200];
+
+    const el = (id) => document.getElementById(id);
+
+    let ocr = null;                 // worker de Tesseract
+    let ocrPromise = null;
+    let stream = null;
+    let isOpen = false;
+    let paused = false;
+    let busy = false;
+    let loopTimer = null;
+    let photoMode = false;
+    let priceCur = 'usd';           // moneda elegida para el precio leído
+    let candidates = [];            // precios encontrados en la última lectura confirmada
+    let selected = 0;
+    let pendingKey = null;          // para confirmar una lectura en vivo hay que verla dos veces
+
+    const fmt2 = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const SYM = { usd: '$', eur: '€', bs: 'Bs' };
+
+    const setStatus = (msg) => {
+        const s = el('scan-status');
+        if (!s) return;
+        s.textContent = msg || '';
+        s.classList.toggle('hidden', !msg);
+    };
+
+    // ── Carga perezosa del OCR ──────────────────────────────────
+    const loadScript = (src) => new Promise((resolve, reject) => {
+        if (window.Tesseract) { resolve(); return; }
+        const sc = document.createElement('script');
+        sc.src = src;
+        sc.onload = resolve;
+        sc.onerror = () => reject(new Error('No se pudo cargar el lector'));
+        document.head.appendChild(sc);
+    });
+
+    const getOcr = () => {
+        if (ocr) return Promise.resolve(ocr);
+        if (ocrPromise) return ocrPromise;
+        ocrPromise = (async () => {
+            setStatus('Preparando el lector… (solo la primera vez)');
+            await loadScript(`${VENDOR}tesseract.min.js?v=7.0.0`);
+            const w = await window.Tesseract.createWorker('eng', 1, {
+                workerPath: `${VENDOR}worker.min.js`,
+                corePath: `${VENDOR}core`,
+                langPath: `${VENDOR}lang`,
+                gzip: true,
+                logger: (m) => {
+                    if (!isOpen || !m || typeof m.progress !== 'number') return;
+                    if (/loading|initializ/i.test(m.status || '') && m.progress < 1) {
+                        setStatus(`Preparando el lector… ${Math.round(m.progress * 100)}%`);
+                    }
+                },
+            });
+            await w.setParameters({
+                tessedit_char_whitelist: '0123456789.,$€BbSsRrEeFfUuDd ',
+                tessedit_pageseg_mode: '3', // automático: fue el que mejor leyó etiquetas en pruebas
+            });
+            ocr = w;
+            return w;
+        })().catch((err) => { ocrPromise = null; throw err; });
+        return ocrPromise;
+    };
+
+    // ── Lectura de precios en el texto ──────────────────────────
+    // "1.250,50" → 1250.5 · "12,99" → 12.99 · "1,250.50" → 1250.5 · "1.250" → 1250
+    const parsePrice = (raw) => {
+        const s = raw.replace(/[^\d.,]/g, '').replace(/^[.,]+|[.,]+$/g, '');
+        if (!s) return NaN;
+        const last = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+        if (last === -1) return Number(s);
+        const decimals = s.length - last - 1;
+        const both = s.includes('.') && s.includes(',');
+        const repeated = (s.match(/[.,]/g) || []).length > 1;
+        if (!both && (decimals === 3 || repeated)) return Number(s.replace(/[.,]/g, ''));
+        return Number(`${s.slice(0, last).replace(/[.,]/g, '')}.${s.slice(last + 1)}`);
+    };
+
+    const detectCurrency = (text) => {
+        if (/b\s*s/i.test(text)) return 'bs';
+        if (/€|eur/i.test(text)) return 'eur';
+        if (/\$|usd|ref/i.test(text)) return 'usd';
+        return null;
+    };
+
+    const NUMBER_RE = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g;
+
+    const extractPrices = (data) => {
+        const lines = [];
+        (data.blocks || []).forEach((b) => (b.paragraphs || []).forEach((p) => (p.lines || []).forEach((l) => lines.push(l))));
+        if (!lines.length && data.text) {
+            data.text.split('\n').forEach((t) => lines.push({ text: t, bbox: { y0: 0, y1: 1 }, confidence: 50 }));
+        }
+        const found = [];
+        lines.forEach((line) => {
+            const text = line.text || '';
+            const cur = detectCurrency(text);
+            const height = line.bbox ? Math.max(1, line.bbox.y1 - line.bbox.y0) : 1;
+            (text.match(NUMBER_RE) || []).forEach((m) => {
+                const value = parsePrice(m);
+                if (!Number.isFinite(value) || value <= 0 || value >= 1e9) return;
+                const digits = m.replace(/\D/g, '').length;
+                // Más alto = letra más grande = casi siempre el precio. El símbolo
+                // de moneda y los decimales suman; un dígito suelto resta.
+                let score = height * ((line.confidence || 50) / 100);
+                if (cur) score *= 1.6;
+                if (/[.,]\d{2}$/.test(m)) score *= 1.25;
+                if (digits === 1) score *= 0.5;
+                if (digits >= 8 && !/[.,]\d{2}$/.test(m)) score *= 0.2; // códigos de barra
+                found.push({ value, cur, score });
+            });
+        });
+        const seen = new Set();
+        const top = found.reduce((m, c) => Math.max(m, c.score), 0);
+        return found
+            .filter((c) => c.score >= top * 0.2) // lo muy pequeño o dudoso no se ofrece
+            .sort((a, b) => b.score - a.score)
+            .filter((c) => { const k = c.value.toFixed(2); if (seen.has(k)) return false; seen.add(k); return true; })
+            .slice(0, 4);
+    };
+
+    // ── Conversión con las tasas de la app ─────────────────────
+    const appRates = () => {
+        try { if (typeof rates === 'function') return rates(); } catch (e) { /* app.js no listo */ }
+        return null;
+    };
+
+    const curOf = (c) => c.cur || priceCur;
+
+    const renderResult = () => {
+        const box = el('scan-result');
+        const useBtn = el('scan-use');
+        if (!box) return;
+        const c = candidates[selected];
+        if (useBtn) useBtn.disabled = !c;
+        if (!c) {
+            box.innerHTML = `<p class="scan-hint" id="scan-hint">${photoMode
+                ? 'No encontré un precio en la foto. Prueba con otra más de cerca.'
+                : 'Apunta al precio y ponlo dentro del recuadro.'}</p>`;
+            return;
+        }
+        const r = appRates() || {};
+        const cur = curOf(c);
+        let main = '';
+        let sub = '';
+        let alt = '';
+        if (cur === 'bs') {
+            const usd = r.bcv > 0 ? c.value / r.bcv : 0;
+            main = `$ ${fmt2.format(usd)}`;
+            sub = `Bs ${fmt2.format(c.value)} ÷ ${fmt2.format(r.bcv || 0)} (BCV)`;
+            if (r.binance > 0) alt = `En USDT (P2P): ${fmt2.format(c.value / r.binance)}`;
+        } else {
+            const rate = cur === 'eur' ? r.euro : r.bcv;
+            main = `Bs ${fmt2.format(c.value * (rate || 0))}`;
+            sub = `${SYM[cur]} ${fmt2.format(c.value)} × ${fmt2.format(rate || 0)} (BCV${cur === 'eur' ? ' €' : ''})`;
+            if (cur === 'usd' && r.binance > 0) alt = `A tasa P2P: Bs ${fmt2.format(c.value * r.binance)}`;
+        }
+        const chips = candidates.length > 1
+            ? `<div class="scan-chips" role="group" aria-label="Otros números leídos">${candidates.map((x, i) =>
+                `<button type="button" class="scan-chip${i === selected ? ' is-selected' : ''}" data-i="${i}">${SYM[curOf(x)]} ${fmt2.format(x.value)}</button>`).join('')}</div>`
+            : '';
+        box.innerHTML = `
+            <p class="scan-main">${main}</p>
+            <p class="scan-sub">${sub}</p>
+            ${alt ? `<p class="scan-alt">${alt}</p>` : ''}
+            ${chips}`;
+    };
+
+    // ── Imagen a leer ───────────────────────────────────────────
+    // Recorta lo que está dentro del recuadro, considerando que el video se
+    // muestra con object-fit: cover.
+    const grabFrame = () => {
+        const video = el('scan-video');
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        if (!vw || !vh) return null;
+        const view = el('scan-view').getBoundingClientRect();
+        const scale = Math.max(view.width / vw, view.height / vh);
+        const shownW = view.width / scale;
+        const shownH = view.height / scale;
+        const sw = shownW * FRAME_W;
+        const sh = shownH * FRAME_H;
+        const sx = (vw - sw) / 2;
+        const sy = (vh - sh) / 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(sw);
+        canvas.height = Math.round(sh);
+        canvas.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        return canvas;
+    };
+
+    const resize = (src, srcW, srcH, maxW) => {
+        const scale = Math.min(1, maxW / srcW);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(srcW * scale);
+        canvas.height = Math.round(srcH * scale);
+        canvas.getContext('2d').drawImage(src, 0, 0, canvas.width, canvas.height);
+        return canvas;
+    };
+
+    // Un precio "claro" trae símbolo de moneda o decimales; con eso basta
+    const isClear = (found) => found.length && (found[0].cur || !Number.isInteger(found[0].value));
+
+    const recognize = async (src, srcW, srcH) => {
+        const w = await getOcr();
+        let best = [];
+        for (const maxW of PASS_WIDTHS) {
+            const { data } = await w.recognize(resize(src, srcW, srcH, maxW), {}, { text: true, blocks: true });
+            const found = extractPrices(data);
+            if (isClear(found)) return found;
+            if (!best.length) best = found;
+            if (srcW <= maxW) break; // ya se leyó a tamaño completo
+        }
+        return best;
+    };
+
+    // ── Lectura continua ────────────────────────────────────────
+    const scheduleNext = () => {
+        clearTimeout(loopTimer);
+        if (isOpen && !paused && !photoMode && stream) loopTimer = setTimeout(tick, LOOP_DELAY_MS);
+    };
+
+    const tick = async () => {
+        if (!isOpen || paused || photoMode || busy || document.hidden) { scheduleNext(); return; }
+        const frame = grabFrame();
+        if (!frame) { scheduleNext(); return; }
+        busy = true;
+        try {
+            const found = await recognize(frame, frame.width, frame.height);
+            if (!isOpen || paused || photoMode) return;
+            setStatus('');
+            const key = found.length ? found[0].value.toFixed(2) : null;
+            // Se confirma cuando dos lecturas seguidas coinciden, para que no salte
+            if (key && key === pendingKey) {
+                candidates = found;
+                selected = 0;
+                renderResult();
+            }
+            pendingKey = key;
+        } catch (err) {
+            setStatus(navigator.onLine ? 'No se pudo preparar el lector. Intenta de nuevo.' : 'Sin conexión: el lector se descarga la primera vez que se usa.');
+            paused = true;
+            updatePauseBtn();
+        } finally {
+            busy = false;
+            scheduleNext();
+        }
+    };
+
+    const startCamera = async () => {
+        const video = el('scan-video');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            setStatus('Tu navegador no permite usar la cámara aquí. Usa una foto.');
+            return false;
+        }
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                audio: false,
+                video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+            });
+        } catch (err) {
+            stream = null;
+            setStatus(err && err.name === 'NotAllowedError'
+                ? 'Sin permiso para la cámara. Actívalo en el navegador o usa una foto.'
+                : 'No se pudo abrir la cámara. Usa una foto.');
+            return false;
+        }
+        if (!isOpen) { stopCamera(); return false; } // se cerró mientras pedía permiso
+        video.srcObject = stream;
+        try { await video.play(); } catch (e) { /* autoplay: muted ya lo permite */ }
+        return true;
+    };
+
+    const stopCamera = () => {
+        clearTimeout(loopTimer);
+        if (stream) stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+        const video = el('scan-video');
+        if (video) video.srcObject = null;
+    };
+
+    const updatePauseBtn = () => {
+        const btn = el('scan-pause');
+        if (!btn) return;
+        btn.querySelector('span').textContent = photoMode ? 'Volver a la cámara' : (paused ? 'Seguir' : 'Pausar');
+        btn.classList.toggle('is-selected', paused && !photoMode);
+    };
+
+    const showPhoto = (on) => {
+        photoMode = on;
+        el('scan-video').classList.toggle('hidden', on);
+        el('scan-photo').classList.toggle('hidden', !on);
+        el('scan-view').classList.toggle('is-photo', on);
+        updatePauseBtn();
+    };
+
+    const resetResult = () => {
+        candidates = [];
+        selected = 0;
+        pendingKey = null;
+        renderResult();
+    };
+
+    const open = async () => {
+        isOpen = true;
+        paused = false;
+        showPhoto(false);
+        resetResult();
+        setStatus('Abriendo la cámara…');
+        getOcr().catch(() => {
+            setStatus(navigator.onLine ? 'No se pudo preparar el lector. Intenta de nuevo.' : 'Sin conexión: el lector se descarga la primera vez que se usa.');
+        });
+        const ok = await startCamera();
+        if (ok && isOpen) {
+            if (ocr) setStatus('');
+            scheduleNext();
+        }
+    };
+
+    const close = () => {
+        isOpen = false;
+        stopCamera();
+    };
+
+    const onPhoto = async (file) => {
+        if (!file) return;
+        stopCamera();
+        showPhoto(true);
+        resetResult();
+        const img = el('scan-photo');
+        const url = URL.createObjectURL(file);
+        img.onload = async () => {
+            setStatus('Leyendo la foto…');
+            try {
+                candidates = await recognize(img, img.naturalWidth, img.naturalHeight);
+                selected = 0;
+                setStatus('');
+            } catch (e) {
+                setStatus('No se pudo leer la foto.');
+            }
+            renderResult();
+        };
+        img.src = url;
+    };
+
+    const useAmount = () => {
+        const c = candidates[selected];
+        if (!c) return;
+        try {
+            if (typeof setCurrency === 'function') setCurrency(curOf(c));
+            if (typeof setAmount === 'function') setAmount(Math.round(c.value * 100) / 100);
+            if (typeof closeOverlay === 'function') closeOverlay(SHEET_ID);
+            if (typeof showToast === 'function') showToast(`Monto: ${SYM[curOf(c)]} ${fmt2.format(c.value)}`);
+        } catch (e) { /* si la app cambió, al menos no rompe */ }
+    };
+
+    const setup = () => {
+        if (!el(SHEET_ID)) return;
+        // Ganchos de app.js para abrir/cerrar hojas
+        try {
+            if (typeof openHooks === 'object') openHooks[SHEET_ID] = () => { open(); };
+            if (typeof closeHooks === 'object') closeHooks[SHEET_ID] = close;
+        } catch (e) { return; }
+
+        el('scan-cur').addEventListener('click', (e) => {
+            const b = e.target.closest('button[data-cur]');
+            if (!b) return;
+            priceCur = b.dataset.cur;
+            el('scan-cur').querySelectorAll('button').forEach((x) => x.classList.toggle('is-selected', x === b));
+            // La moneda elegida manda sobre la que se adivinó por el símbolo
+            candidates.forEach((c) => { c.cur = null; });
+            renderResult();
+        });
+
+        el('scan-result').addEventListener('click', (e) => {
+            const b = e.target.closest('.scan-chip');
+            if (!b) return;
+            selected = Number(b.dataset.i) || 0;
+            renderResult();
+        });
+
+        el('scan-pause').addEventListener('click', async () => {
+            if (photoMode) {
+                showPhoto(false);
+                paused = false;
+                resetResult();
+                updatePauseBtn();
+                if (await startCamera()) scheduleNext();
+                return;
+            }
+            paused = !paused;
+            const video = el('scan-video');
+            if (paused) { clearTimeout(loopTimer); video.pause(); } else { video.play().catch(() => {}); scheduleNext(); }
+            updatePauseBtn();
+        });
+
+        el('scan-file').addEventListener('change', (e) => {
+            onPhoto(e.target.files && e.target.files[0]);
+            e.target.value = '';
+        });
+
+        el('scan-use').addEventListener('click', useAmount);
+
+        // Al salir de la app se apaga la cámara; al volver se enciende de nuevo
+        document.addEventListener('visibilitychange', async () => {
+            if (!isOpen || photoMode) return;
+            if (document.hidden) stopCamera();
+            else if (!stream && await startCamera()) scheduleNext();
+        });
+    };
+
+    // Para pruebas
+    window.__bainasScan = { parsePrice, extractPrices };
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup);
+    else setup();
+})();

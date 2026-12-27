@@ -1,0 +1,207 @@
+/* ============================================================
+   Escanear precio con la cámara (scan.js)
+   ============================================================ */
+.scan-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.scan-seg button {
+    padding: 8px 6px;
+    font-size: 12px;
+}
+
+.scan-view {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    max-height: 42dvh;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #000;
+    flex-shrink: 0;
+}
+
+.scan-view video,
+.scan-view img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.scan-view img {
+    object-fit: contain;
+}
+
+.scan-view video.hidden,
+.scan-view img.hidden {
+    display: none;
+}
+
+/* Recuadro donde se pone el precio; lo de afuera se oscurece */
+.scan-frame {
+    position: absolute;
+    left: 8%;
+    top: 29%;
+    width: 84%;
+    height: 42%;
+    border-radius: 14px;
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+
+.scan-frame::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--accent);
+    border-radius: 14px;
+}
+
+/* Línea que barre el recuadro mientras lee */
+.scan-frame span {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    top: 50%;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.8);
+    animation: scanSweep 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes scanSweep {
+    from { top: 12%; }
+    to { top: 88%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .scan-frame span { animation: none; }
+}
+
+.scan-view.is-photo .scan-frame {
+    display: none;
+}
+
+.scan-status {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+    margin: 0;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.62);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.scan-status.hidden {
+    display: none;
+}
+
+.scan-result {
+    min-height: 92px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    text-align: center;
+}
+
+.scan-hint {
+    margin: 20px 0;
+    color: var(--text-2);
+    font-size: 13px;
+}
+
+.scan-main {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--accent-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.scan-sub,
+.scan-alt {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.scan-chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.scan-chip {
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-3);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.scan-chip.is-selected {
+    border-color: rgba(var(--accent-rgb), 0.55);
+    background: rgba(var(--accent-rgb), 0.12);
+    color: var(--accent-ink);
+}
+
+.scan-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.scan-actions .btn-ghost {
+    flex: 1;
+    padding: 11px 12px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.scan-actions .btn-ghost.is-selected {
+    border-color: rgba(var(--accent-rgb), 0.55);
+    color: var(--accent-ink);
+}
+
+.scan-privacy {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--text-2);
+    text-align: center;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+#scan-use:disabled {
+    opacity: 0.45;
+    cursor: default;
+    transform: none;
+}
