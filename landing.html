@@ -332,13 +332,15 @@
         .sec-head p { font-size: 18px; line-height: 1.55; color: var(--text-2); }
         .faq-grid { display: grid; gap: 32px; }
         .faq-grid .sec-head { margin-bottom: 0; }
-        .faq-ask { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; font-size: 15px; color: var(--text-2); }
+        .faq-ask { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding: 18px 20px; background: rgba(240,185,11,.06); border: 1px dashed rgba(240,185,11,.35); border-radius: 16px; font-size: 15px; color: var(--text-2); }
         .faq-ask b { color: var(--text); font-size: 16px; }
         .faq-ask a { color: var(--accent); font-weight: 700; text-decoration: none; }
         .faq-ask a:hover { text-decoration: underline; }
         @media (min-width: 980px) {
             .faq-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; align-items: start; }
-            .faq-grid .sec-head { position: sticky; top: 110px; }
+            .faq-grid .sec-head { position: sticky; top: 100px; }
+            .faq summary { padding: 22px 24px; }
+            .faq details p { padding: 0 24px 22px; }
         }
         .faq { display: flex; flex-direction: column; gap: 12px; }
         .faq details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
@@ -689,7 +691,6 @@
             <span class="eyebrow">Preguntas frecuentes</span>
             <h2 class="h2">Lo que te preguntas de Bainas</h2>
             <p>Lo básico para empezar: qué es, de dónde salen las tasas y cómo tenerla en tu teléfono.</p>
-            <div class="faq-ask"><b>¿Te quedó alguna duda?</b><span>Escríbenos y te respondemos. <a href="mailto:j.e.carrasquel86@gmail.com">Contáctanos →</a></span></div>
         </div>
         <div class="faq reveal">
             <details>
@@ -716,6 +717,7 @@
                 <summary>¿Cómo instalo Bainas en mi teléfono?</summary>
                 <p>Abre app.bainas.app en Chrome o Safari y elige “Instalar app” o “Agregar a pantalla de inicio”. Queda como una app más, sin ocupar casi espacio, y muestra las últimas tasas guardadas aunque te quedes sin señal.</p>
             </details>
+            <div class="faq-ask"><b>¿Te quedó alguna duda?</b><span>Escríbenos y te respondemos. <a href="mailto:j.e.carrasquel86@gmail.com">Contáctanos →</a></span></div>
         </div>
     </div>
 </section>
