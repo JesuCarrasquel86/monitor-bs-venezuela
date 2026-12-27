@@ -347,7 +347,10 @@
         .faq details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
         .faq summary { cursor: pointer; list-style: none; padding: 18px 20px; font-size: 18px; font-weight: 800; display: flex; justify-content: space-between; gap: 16px; }
         .faq summary::-webkit-details-marker { display: none; }
-        .faq summary::after { content: "+"; color: var(--accent); font-weight: 900; }
+        .faq summary::after { content: "+"; color: var(--accent); font-weight: 900; transition: transform .3s ease; }
+        .faq details[open] summary::after { transform: rotate(180deg); }
+        .faq details { transition: border-color .3s; }
+        .faq details[open] { border-color: var(--line-2); }
         .faq details[open] summary::after { content: "\2212"; }
         .faq details p { padding: 0 20px 18px; font-size: 16px; line-height: 1.6; color: var(--text-2); }
 
@@ -911,6 +914,26 @@
     $$('.key', mini).forEach((b) => b.addEventListener('click', () => press(b.dataset.k)));
     $$('.rate[data-cur]', mini).forEach((b) => b.addEventListener('click', () => { cur = b.dataset.cur; render(); }));
     $$('.chip', mini).forEach((b) => b.addEventListener('click', () => { amt = b.dataset.q; render(); }));
+
+    // Preguntas frecuentes: abrir y cerrar con un deslizamiento suave.
+    if (!reduced) $$('.faq details').forEach((d) => {
+        const sum = d.querySelector('summary');
+        const body = d.querySelector('p');
+        let anim = null;
+        sum.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            if (anim) anim.cancel();
+            const closing = d.open;
+            const start = d.offsetHeight;
+            if (!closing) d.open = true;
+            const end = closing ? sum.offsetHeight + 2 : d.scrollHeight + 2;
+            d.style.overflow = 'hidden';
+            anim = d.animate({ height: [start + 'px', end + 'px'] }, { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+            if (body) body.animate({ opacity: closing ? [1, 0] : [0, 1], transform: closing ? ['none', 'translateY(-6px)'] : ['translateY(-6px)', 'none'] }, { duration: closing ? 200 : 320, easing: 'ease-out' });
+            anim.onfinish = () => { if (closing) d.open = false; d.style.overflow = ''; anim = null; };
+            anim.oncancel = () => { d.style.overflow = ''; };
+        });
+    });
 })();
 </script>
 </body>
