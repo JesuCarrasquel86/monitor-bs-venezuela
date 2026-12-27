@@ -1117,6 +1117,15 @@ svg.lucide {
     gap: 4px;
 }
 
+/* La X y las acciones siempre en la esquina derecha, aunque el título vaya
+   dentro de un <div> con subtítulo (p. ej. el aviso de mudanza). */
+.sheet-header > .sheet-close,
+.modal-header > .sheet-close,
+.sheet-header > .sheet-header-actions {
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
 .sheet-close {
     background: var(--surface-3);
     border-radius: 50%;

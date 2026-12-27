@@ -447,9 +447,14 @@
 
         /* ── Novedades ── */
         .timeline { position: relative; display: flex; flex-direction: column; gap: 18px; padding-left: 28px; }
-        .timeline::before { content: ""; position: absolute; left: 8px; top: 8px; bottom: 8px; width: 2px; background: linear-gradient(var(--accent), var(--line)); }
+        /* La línea se dibuja por tramos dentro de cada tarjeta, con el mismo punto de
+           origen que su círculo, para que quede centrada con cualquier zoom o escala. */
+        .rel::after { content: ""; position: absolute; left: -20px; top: -18px; bottom: 0; width: 2px; transform: translateX(-50%); background: var(--line-2); }
+        .rel:first-child::after { top: 34px; }
+        .rel.new::after { background: linear-gradient(var(--accent), var(--line-2)); }
+        .soon::after { content: ""; position: absolute; left: -21px; top: -18px; height: calc(50% + 21px); width: 2px; transform: translateX(-50%); background: var(--line-2); }
         .rel { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 22px 24px; }
-        .rel::before { content: ""; position: absolute; left: -29px; top: 25px; width: 18px; height: 18px; border-radius: 50%; background: var(--bg); border: 3px solid var(--line-2); animation: relglow 6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 1s); }
+        .rel::before { content: ""; position: absolute; z-index: 1; left: -20px; top: 34px; width: 18px; height: 18px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--bg); border: 3px solid var(--line-2); animation: relglow 6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 1s); }
         .rel:nth-child(1) { --i: 0; } .rel:nth-child(2) { --i: 1; } .rel:nth-child(3) { --i: 2; } .rel:nth-child(4) { --i: 3; } .rel:nth-child(5) { --i: 4; } .rel:nth-child(6) { --i: 5; }
         @keyframes relglow { 0%, 22%, 100% { border-color: var(--line-2); box-shadow: 0 0 0 0 transparent; } 8%, 12% { border-color: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft), 0 0 14px var(--accent); } }
         .rel.new::before { border-color: var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); animation-name: relglownew; }
@@ -463,7 +468,7 @@
         .rel ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--text-2); font-size: 16px; line-height: 1.5; }
         .rel li::marker { color: var(--accent); }
         .soon { position: relative; display: flex; align-items: center; gap: 12px; font-size: 16px; color: var(--text-2); padding: 6px 0 0; }
-        .soon .dot { position: absolute; left: -25px; top: calc(50% + 3px); width: 12px; height: 12px; margin-top: -6px; }
+        .soon .dot { position: absolute; z-index: 1; left: -21px; top: calc(50% + 3px); width: 12px; height: 12px; transform: translate(-50%, -50%); }
         .soon b { color: var(--text); }
 
         /* ── CTA y pie ── */
