@@ -4,7 +4,7 @@
 
 'use strict';
 
-const APP_VERSION = '3.5.4';
+const APP_VERSION = '3.5.5';
 console.log(`monitor-bs-vz v${APP_VERSION} starting...`);
 
 // ── Claves de almacenamiento (se conservan las de versiones anteriores) ──
