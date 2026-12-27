@@ -67,8 +67,8 @@
         } catch (e) { }
     </script>
     <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
-    <link rel="stylesheet" href="style.css?v=3.5.3">
-    <link rel="stylesheet" href="scan.css?v=3.5.3">
+    <link rel="stylesheet" href="style.css?v=3.5.4">
+    <link rel="stylesheet" href="scan.css?v=3.5.4">
 </head>
 
 <body>
@@ -533,8 +533,11 @@
                         </div>
                         <div class="seg seg-sm" id="accent-seg">
                             <button type="button" data-accent="yellow"><span class="swatch swatch-yellow"></span>Amarillo</button>
-                            <button type="button" data-accent="custom" id="accent-custom-btn" aria-label="Elegir mi color"><span class="swatch swatch-custom"></span>Mi color</button>
-                            <input type="color" id="accent-color-input" class="accent-color-input" value="#5f8f3e" tabindex="-1" aria-hidden="true">
+                            <span class="accent-custom-wrap">
+                                <button type="button" data-accent="custom" id="accent-custom-btn" aria-label="Elegir mi color"><span class="swatch swatch-custom"></span>Mi color</button>
+                                <!-- Va encima del botón: el toque cae directo en el selector (iPhone no lo abre desde código) -->
+                                <input type="color" id="accent-color-input" class="accent-color-input" value="#5f8f3e" tabindex="-1" aria-hidden="true">
+                            </span>
                         </div>
                     </div>
                     <div class="settings-row">
@@ -783,8 +786,8 @@
         </div>
     </div>
 
-    <script src="app.js?v=3.5.3"></script>
-    <script src="scan.js?v=3.5.3"></script>
+    <script src="app.js?v=3.5.4"></script>
+    <script src="scan.js?v=3.5.4"></script>
 </body>
 
 </html>

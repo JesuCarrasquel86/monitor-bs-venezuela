@@ -4,7 +4,7 @@
 
 'use strict';
 
-const APP_VERSION = '3.5.3';
+const APP_VERSION = '3.5.4';
 console.log(`monitor-bs-vz v${APP_VERSION} starting...`);
 
 // ── Claves de almacenamiento (se conservan las de versiones anteriores) ──
@@ -2633,14 +2633,19 @@ const setupSettings = () => {
         b.addEventListener('click', () => { applyAccent(b.dataset.accent); syncSettingsUI(); });
     });
 
-    // "Mi color": aplica el último color propio y abre el selector para cambiarlo.
+    // "Mi color": el toque cae en el <input type="color"> que cubre el botón, así
+    // el selector se abre también en iPhone. Al tocar se aplica el último color propio.
     const colorInput = $('accent-color-input');
-    $('accent-custom-btn')?.addEventListener('click', () => {
+    const selectCustom = () => {
         applyAccent('custom');
         syncSettingsUI();
-        if (!colorInput) return;
-        colorInput.value = getCustomAccent();
-        try { colorInput.showPicker(); } catch (e) { colorInput.click(); }
+        if (colorInput) colorInput.value = getCustomAccent();
+    };
+    colorInput?.addEventListener('click', selectCustom);
+    // Teclado: el botón sigue siendo enfocable y abre el selector desde código.
+    $('accent-custom-btn')?.addEventListener('click', () => {
+        selectCustom();
+        try { colorInput?.showPicker(); } catch (e) { colorInput?.click(); }
     });
     const onColor = () => { applyAccent('custom', colorInput.value.toLowerCase()); syncSettingsUI(); };
     colorInput?.addEventListener('input', onColor);
