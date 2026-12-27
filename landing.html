@@ -112,6 +112,7 @@
             "Brecha entre la tasa oficial y el mercado",
             "Calculadora en bolívares y divisas",
             "Perfiles de Pago Móvil",
+            "Escáner de precios con la cámara",
             "Alertas de brecha",
             "Historial y exportación a Excel"
           ],
@@ -346,7 +347,10 @@
         .faq details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
         .faq summary { cursor: pointer; list-style: none; padding: 18px 20px; font-size: 18px; font-weight: 800; display: flex; justify-content: space-between; gap: 16px; }
         .faq summary::-webkit-details-marker { display: none; }
-        .faq summary::after { content: "+"; color: var(--accent); font-weight: 900; }
+        .faq summary::after { content: "+"; color: var(--accent); font-weight: 900; transition: transform .3s ease; }
+        .faq details[open] summary::after { transform: rotate(180deg); }
+        .faq details { transition: border-color .3s; }
+        .faq details[open] { border-color: var(--line-2); }
         .faq details[open] summary::after { content: "\2212"; }
         .faq details p { padding: 0 20px 18px; font-size: 16px; line-height: 1.6; color: var(--text-2); }
 
@@ -372,6 +376,17 @@
         .card p { font-size: 16px; line-height: 1.55; color: var(--text-2); }
         .ico { width: 44px; height: 44px; border-radius: 12px; background: var(--accent-soft); display: inline-flex; align-items: center; justify-content: center; }
         .viz { margin-top: auto; padding-top: 18px; }
+        .scanviz { display: flex; align-items: center; gap: 18px; }
+        .scan-frame { position: relative; flex: 0 0 auto; width: 120px; height: 78px; border: 2px solid var(--accent); border-radius: 12px; display: grid; place-items: center; overflow: hidden; background: #15181d; }
+        .scan-tag { background: #ff8a1f; color: #111; font-weight: 900; font-size: 17px; padding: 6px 10px; border-radius: 6px; }
+        .scan-line { position: absolute; left: 6px; right: 6px; height: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); top: 10%; animation: scanline 2.2s ease-in-out infinite alternate; }
+        @keyframes scanline { to { top: 88%; } }
+        .scan-out { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .scan-out small { color: var(--text-2); font-size: 13px; }
+        .scan-out b { font-size: 24px; font-weight: 800; letter-spacing: -0.01em; }
+        .swatches { display: flex; flex-wrap: wrap; gap: 12px; }
+        .swatches i { width: 36px; height: 36px; border-radius: 50%; background: var(--c); border: 3px solid transparent; box-shadow: 0 0 0 1px var(--line-2); }
+        .swatches i.on { border-color: var(--bg); box-shadow: 0 0 0 2px var(--c); }
 
         .ticker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
         .tk { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -625,6 +640,23 @@
                     <span><b>Funciona hasta sin internet</b>Tus datos se quedan en tu teléfono.</span>
                 </div>
             </article>
+            <article class="card c-3 reveal">
+                <span class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f0b90b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path><path d="M7 12h10"></path></svg></span>
+                <h3>Apunta la cámara al precio</h3>
+                <p>Enfoca la etiqueta y Bainas lee el precio en $, € o Bs y te dice cuánto es al BCV y al P2P. Todo se lee en tu teléfono: ninguna foto sale de él.</p>
+                <div class="viz scanviz">
+                    <div class="scan-frame"><span class="scan-tag">REF 3,99</span><i class="scan-line"></i></div>
+                    <div class="scan-out"><small>A tasa BCV</small><b><span data-scan="bcv">1.675,76</span> Bs</b><small>A tasa P2P: <span data-scan="p2p">2.413,07</span> Bs</small></div>
+                </div>
+            </article>
+            <article class="card c-3 reveal">
+                <span class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f0b90b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="1.5"></circle><circle cx="17.5" cy="10.5" r="1.5"></circle><circle cx="8.5" cy="7.5" r="1.5"></circle><circle cx="6.5" cy="12.5" r="1.5"></circle><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"></path></svg></span>
+                <h3>Ponle tu color</h3>
+                <p>¿El amarillo no es lo tuyo? Elige cualquier color y la app se pinta a tu gusto, siempre legible en modo claro y oscuro.</p>
+                <div class="viz swatches" aria-hidden="true">
+                    <i style="--c:#f0b90b" class="on"></i><i style="--c:#e8578c"></i><i style="--c:#4f8cff"></i><i style="--c:#2ebd85"></i><i style="--c:#a974ff"></i><i style="--c:#ff7a3d"></i>
+                </div>
+            </article>
         </div>
         <a class="refer reveal" href="https://www.binance.com/activity/referral-entry/CPA?ref=CPA_00PD39AJIC" target="_blank" rel="noopener sponsored">
             <span class="refer-ico" aria-hidden="true">₮</span>
@@ -643,7 +675,15 @@
         </div>
         <div class="timeline">
             <article class="rel new reveal">
-                <div class="rel-head"><span class="ver">v3.5</span><h3>Compras sin enredos</h3><span class="badge">NUEVO</span><span class="date">27 dic 2026</span></div>
+                <div class="rel-head"><span class="ver">v3.6</span><h3>Escanea precios y ponle tu color</h3><span class="badge">NUEVO</span><span class="date">27 dic 2026</span></div>
+                <ul>
+                    <li>Apunta la cámara a la etiqueta y ve al instante cuánto es en bolívares, al BCV y al P2P. También lee precios en Bs y te dice cuánto son en dólares.</li>
+                    <li>¿Tienes la foto de un precio? Elígela de tu galería, toca el precio y listo.</li>
+                    <li>Mi color: escoge el color que quieras para la app en Configuración.</li>
+                </ul>
+            </article>
+            <article class="rel reveal">
+                <div class="rel-head"><span class="ver">v3.5</span><h3>Compras sin enredos</h3><span class="date">27 dic 2026</span></div>
                 <ul>
                     <li>¿Vas sumando la compra y te equivocaste en un precio? Tócalo para cambiarlo o quitarlo, y sigue sumando donde ibas.</li>
                     <li>Tu cuenta ya no se pierde: queda guardada aunque cierres o cambies de app, y el historial guarda cada operación completa para reabrirla.</li>
@@ -823,6 +863,7 @@
     const showRates = () => {
         rates.gap = (rates.usdt / rates.usd - 1) * 100;
         $$('[data-rate]').forEach((el) => { el.textContent = fmt(rates[el.dataset.rate]); });
+        $$('[data-scan]').forEach((el) => { const r = rates[el.dataset.scan === 'bcv' ? 'usd' : 'usdt']; if (r) el.textContent = fmt(3.99 * r); });
         $('[data-bob="bcv"]').textContent = fmt(rates.usd) + ' Bs';
         $('[data-bob="usdt"]').textContent = fmt(rates.usdt) + ' Bs';
         $('#gauge').style.setProperty('--p', Math.min(1, rates.gap / 100).toFixed(3));
@@ -873,6 +914,26 @@
     $$('.key', mini).forEach((b) => b.addEventListener('click', () => press(b.dataset.k)));
     $$('.rate[data-cur]', mini).forEach((b) => b.addEventListener('click', () => { cur = b.dataset.cur; render(); }));
     $$('.chip', mini).forEach((b) => b.addEventListener('click', () => { amt = b.dataset.q; render(); }));
+
+    // Preguntas frecuentes: abrir y cerrar con un deslizamiento suave.
+    if (!reduced) $$('.faq details').forEach((d) => {
+        const sum = d.querySelector('summary');
+        const body = d.querySelector('p');
+        let anim = null;
+        sum.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            if (anim) anim.cancel();
+            const closing = d.open;
+            const start = d.offsetHeight;
+            if (!closing) d.open = true;
+            const end = closing ? sum.offsetHeight + 2 : d.scrollHeight + 2;
+            d.style.overflow = 'hidden';
+            anim = d.animate({ height: [start + 'px', end + 'px'] }, { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+            if (body) body.animate({ opacity: closing ? [1, 0] : [0, 1], transform: closing ? ['none', 'translateY(-6px)'] : ['translateY(-6px)', 'none'] }, { duration: closing ? 200 : 320, easing: 'ease-out' });
+            anim.onfinish = () => { if (closing) d.open = false; d.style.overflow = ''; anim = null; };
+            anim.oncancel = () => { d.style.overflow = ''; };
+        });
+    });
 })();
 </script>
 </body>
