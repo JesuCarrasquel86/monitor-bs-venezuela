@@ -111,38 +111,48 @@
 
     const NUMBER_RE = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g;
 
-    const extractPrices = (data) => {
+    // Busca precios palabra por palabra. Cada número suma puntos por tamaño de
+    // letra, símbolo de moneda y decimales, y por estar cerca del punto de
+    // interés (el centro del recuadro o donde se tocó la foto).
+    // size: { w, h } de la imagen leída · focus: { x, y } relativo (0..1)
+    const extractPrices = (data, size, focus = { x: 0.5, y: 0.5 }) => {
         const lines = [];
         (data.blocks || []).forEach((b) => (b.paragraphs || []).forEach((p) => (p.lines || []).forEach((l) => lines.push(l))));
-        if (!lines.length && data.text) {
-            data.text.split('\n').forEach((t) => lines.push({ text: t, bbox: { y0: 0, y1: 1 }, confidence: 50 }));
-        }
         const found = [];
         lines.forEach((line) => {
-            const text = line.text || '';
-            const cur = detectCurrency(text);
-            const height = line.bbox ? Math.max(1, line.bbox.y1 - line.bbox.y0) : 1;
-            (text.match(NUMBER_RE) || []).forEach((m) => {
-                const value = parsePrice(m);
-                if (!Number.isFinite(value) || value <= 0 || value >= 1e9) return;
-                const digits = m.replace(/\D/g, '').length;
-                // Más alto = letra más grande = casi siempre el precio. El símbolo
-                // de moneda y los decimales suman; un dígito suelto resta.
-                let score = height * ((line.confidence || 50) / 100);
-                if (cur) score *= 1.6;
-                if (/[.,]\d{2}$/.test(m)) score *= 1.25;
-                if (digits === 1) score *= 0.5;
-                if (digits >= 8 && !/[.,]\d{2}$/.test(m)) score *= 0.2; // códigos de barra
-                found.push({ value, cur, score });
+            const cur = detectCurrency(line.text || '');
+            const words = line.words && line.words.length ? line.words : [line];
+            words.forEach((word) => {
+                const text = word.text || '';
+                const box = word.bbox || line.bbox;
+                (text.match(NUMBER_RE) || []).forEach((m) => {
+                    const value = parsePrice(m);
+                    if (!Number.isFinite(value) || value <= 0 || value >= 1e9) return;
+                    const digits = m.replace(/\D/g, '').length;
+                    const decimals = /[.,]\d{2}$/.test(m);
+                    const height = box ? Math.max(1, box.y1 - box.y0) : 1;
+                    let score = height * (Math.max(20, word.confidence || line.confidence || 50) / 100);
+                    if (cur) score *= 1.6;
+                    if (decimals) score *= 1.4;
+                    if (digits === 1) score *= 0.5;
+                    if (digits >= 8 && !decimals) score *= 0.2; // códigos de barra
+                    if (box && size && size.w && size.h) {
+                        const dx = ((box.x0 + box.x1) / 2) / size.w - focus.x;
+                        const dy = ((box.y0 + box.y1) / 2) / size.h - focus.y;
+                        const d = Math.sqrt(dx * dx + dy * dy);
+                        score *= 1 / (1 + (d * 3) ** 2);
+                    }
+                    found.push({ value, cur, score, decimals });
+                });
             });
         });
         const seen = new Set();
         const top = found.reduce((m, c) => Math.max(m, c.score), 0);
         return found
-            .filter((c) => c.score >= top * 0.2) // lo muy pequeño o dudoso no se ofrece
+            .filter((c) => c.score >= top * 0.25) // lo muy pequeño o dudoso no se ofrece
             .sort((a, b) => b.score - a.score)
             .filter((c) => { const k = c.value.toFixed(2); if (seen.has(k)) return false; seen.add(k); return true; })
-            .slice(0, 4);
+            .slice(0, 3);
     };
 
     // ── Conversión con las tasas de la app ─────────────────────
@@ -161,8 +171,8 @@
         if (useBtn) useBtn.disabled = !c;
         if (!c) {
             box.innerHTML = `<p class="scan-hint" id="scan-hint">${photoMode
-                ? 'No lo encontré solo. Toca el precio en la foto.'
-                : 'Apunta al precio y ponlo dentro del recuadro.'}</p>`;
+                ? '<strong>Toca el precio en la foto</strong> y lo leo.'
+                : '<strong>Pon el precio dentro del recuadro amarillo</strong> y espera un momento. No hace falta tocar nada.'}</p>`;
             return;
         }
         const r = appRates() || {};
@@ -218,7 +228,7 @@
     // Reduce la imagen y la pasa a gris (canal rojo o luminancia) con el
     // contraste estirado entre el 1% más oscuro y el 1% más claro.
     const prepare = (src, srcW, srcH, maxW, channel) => {
-        const scale = Math.min(1.5, maxW / srcW);
+        const scale = Math.min(3, maxW / srcW);
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(srcW * scale);
         canvas.height = Math.round(srcH * scale);
@@ -252,13 +262,14 @@
     // Un precio "claro" trae símbolo de moneda o decimales; con eso basta
     const isClear = (found) => found.length && (found[0].cur || !Number.isInteger(found[0].value));
 
-    const recognize = async (src, srcW, srcH) => {
+    const recognize = async (src, srcW, srcH, focus) => {
         const w = await getOcr();
         let best = [];
         for (const pass of PASSES) {
             await w.setParameters({ tessedit_pageseg_mode: pass.psm });
-            const { data } = await w.recognize(prepare(src, srcW, srcH, pass.width, pass.channel), {}, { text: true, blocks: true });
-            const found = extractPrices(data);
+            const canvas = prepare(src, srcW, srcH, pass.width, pass.channel);
+            const { data } = await w.recognize(canvas, {}, { text: true, blocks: true });
+            const found = extractPrices(data, { w: canvas.width, h: canvas.height }, focus);
             if (isClear(found)) return found;
             if (!best.length) best = found;
         }
@@ -268,7 +279,7 @@
     // En una foto entera el precio es una parte chica y el lector se pierde
     // entre tantas cosas. Al tocar el precio se lee solo un recuadro alrededor
     // del toque, como si se hubiera apuntado con la cámara.
-    const TAP_W = 0.7;      // ancho del recuadro: fracción del ancho de la foto
+    const TAP_W = 0.55;     // ancho del recuadro: fracción del ancho de la foto
     const TAP_RATIO = 0.5;  // alto = ancho × esto
 
     const tapToRegion = (img, clientX, clientY) => {
@@ -287,6 +298,7 @@
         const sy = Math.max(0, Math.min(H - h, Math.round(y - h / 2)));
         return {
             sx, sy, w, h,
+            focus: { x: (x - sx) / w, y: (y - sy) / h }, // dónde se tocó, dentro del recuadro
             // posición del recuadro en pantalla, relativa a la vista
             view: { left: offX + sx * scale, top: offY + sy * scale, width: w * scale, height: h * scale },
         };
@@ -297,7 +309,7 @@
         canvas.width = r.w;
         canvas.height = r.h;
         canvas.getContext('2d').drawImage(img, r.sx, r.sy, r.w, r.h, 0, 0, r.w, r.h);
-        return recognize(canvas, r.w, r.h);
+        return recognize(canvas, r.w, r.h, r.focus);
     };
 
     // ── Lectura continua ────────────────────────────────────────
@@ -314,12 +326,15 @@
         try {
             const found = await recognize(frame, frame.width, frame.height);
             if (!isOpen || paused || photoMode) return;
-            setStatus('');
-            const key = found.length ? found[0].value.toFixed(2) : null;
-            // Se confirma cuando dos lecturas seguidas coinciden, para que no salte
-            if (key && key === pendingKey) {
+            setStatus(LIVE_STATUS);
+            const top = isClear(found) ? found[0] : null;
+            const key = top ? top.value.toFixed(2) : null;
+            // Un precio con decimales (3,99) se acepta a la primera; uno sin
+            // decimales tiene que salir igual en dos lecturas seguidas.
+            if (top && (top.decimals || key === pendingKey)) {
                 candidates = found;
                 selected = 0;
+                freeze();
                 renderResult();
             }
             pendingKey = key;
@@ -331,6 +346,28 @@
             busy = false;
             scheduleNext();
         }
+    };
+
+    const LIVE_STATUS = 'Buscando el precio…';
+
+    // Al encontrar un precio la imagen se congela para que se pueda leer con calma
+    const freeze = () => {
+        paused = true;
+        clearTimeout(loopTimer);
+        el('scan-video').pause();
+        setStatus('');
+        el('scan-view').classList.add('is-found');
+        updatePauseBtn();
+    };
+
+    const resume = () => {
+        paused = false;
+        el('scan-view').classList.remove('is-found');
+        resetResult();
+        el('scan-video').play().catch(() => {});
+        setStatus(ocr ? LIVE_STATUS : 'Preparando el lector… (solo la primera vez)');
+        updatePauseBtn();
+        scheduleNext();
     };
 
     const startCamera = async () => {
@@ -368,7 +405,7 @@
     const updatePauseBtn = () => {
         const btn = el('scan-pause');
         if (!btn) return;
-        btn.querySelector('span').textContent = photoMode ? 'Volver a la cámara' : (paused ? 'Seguir' : 'Pausar');
+        btn.querySelector('span').textContent = photoMode ? 'Volver a la cámara' : (paused ? 'Escanear otro' : 'Pausar');
         btn.classList.toggle('is-selected', paused && !photoMode);
     };
 
@@ -377,6 +414,7 @@
         el('scan-video').classList.toggle('hidden', on);
         el('scan-photo').classList.toggle('hidden', !on);
         el('scan-view').classList.toggle('is-photo', on);
+        el('scan-view').classList.remove('is-found');
         el('scan-tap').classList.add('hidden');
         updatePauseBtn();
     };
@@ -399,7 +437,7 @@
         });
         const ok = await startCamera();
         if (ok && isOpen) {
-            if (ocr) setStatus('');
+            if (ocr) setStatus(LIVE_STATUS);
             scheduleNext();
         }
     };
@@ -416,18 +454,10 @@
         resetResult();
         const img = el('scan-photo');
         const url = URL.createObjectURL(file);
-        img.onload = async () => {
-            setStatus('Leyendo la foto…');
-            try {
-                const found = await recognize(img, img.naturalWidth, img.naturalHeight);
-                // En la foto entera solo vale un precio claro; si no, que toque el precio
-                candidates = isClear(found) ? found : [];
-                selected = 0;
-                setStatus(candidates.length ? '' : 'Toca el precio en la foto');
-            } catch (e) {
-                setStatus('No se pudo leer la foto.');
-            }
-            renderResult();
+        // Una foto entera trae demasiadas cosas; se pide tocar el precio
+        img.onload = () => {
+            setStatus('Toca el precio en la foto');
+            URL.revokeObjectURL(url);
         };
         img.src = url;
     };
@@ -474,12 +504,14 @@
                 paused = false;
                 resetResult();
                 updatePauseBtn();
-                if (await startCamera()) scheduleNext();
+                if (await startCamera()) { setStatus(ocr ? LIVE_STATUS : 'Preparando el lector… (solo la primera vez)'); scheduleNext(); }
                 return;
             }
-            paused = !paused;
-            const video = el('scan-video');
-            if (paused) { clearTimeout(loopTimer); video.pause(); } else { video.play().catch(() => {}); scheduleNext(); }
+            if (paused) { resume(); return; }
+            paused = true;
+            clearTimeout(loopTimer);
+            el('scan-video').pause();
+            setStatus('En pausa');
             updatePauseBtn();
         });
 
@@ -524,7 +556,7 @@
     };
 
     // Para pruebas
-    window.__bainasScan = { parsePrice, extractPrices, recognize: (img) => recognize(img, img.naturalWidth || img.width, img.naturalHeight || img.height), tapToRegion, readRegion };
+    window.__bainasScan = { parsePrice, extractPrices, tapToRegion, readRegion };
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup);
     else setup();

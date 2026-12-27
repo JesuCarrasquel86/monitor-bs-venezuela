@@ -227,3 +227,22 @@
     aspect-ratio: 3 / 4;
     max-height: 50dvh;
 }
+
+/* Nada de la hoja se encoge: si no cabe, la hoja hace scroll */
+.scan-body > * {
+    flex-shrink: 0;
+}
+
+.scan-hint strong {
+    color: var(--text);
+}
+
+/* Precio encontrado: el recuadro se pone sólido y la línea se detiene */
+.scan-view.is-found .scan-frame span {
+    display: none;
+}
+
+.scan-view.is-found .scan-frame::before {
+    border-width: 3px;
+    box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.6);
+}
