@@ -1979,6 +1979,13 @@ const loadProfiles = () => {
 
 const formatPhone = (p) => `${p.phonePrefix}-${p.phoneNumber}`;
 const formatDoc = (p) => `${p.docType}-${p.docNumber}`;
+// Para copiar y pegar en el banco: sin guiones ni puntos. Con "0414-1234567"
+// la opción "Pegar datos" de las apps de los bancos parte el número y pone
+// "0414" como código de banco o "1234567" como cédula.
+const plainPhone = (p) => `${p.phonePrefix}${p.phoneNumber}`;
+const plainDoc = (p) => `${p.docType}${p.docNumber}`;
+// Monto sin separador de miles (3650,00): "3.650,00" se lee como 3,65.
+const plainAmount = (v) => (Number.isFinite(v) ? v : 0).toFixed(2).replace('.', ',');
 const docLabel = (p) => (['J', 'G'].includes(p.docType) ? 'RIF' : 'Cédula');
 
 const profileSummary = (p) => {
@@ -1990,13 +1997,16 @@ const profileSummary = (p) => {
         .filter(Boolean).join(' · ');
 };
 
-const profileLines = (p) => {
+const profileLines = (p, amountBs = null) => {
     if (p.type === 'pm') {
-        const lines = ['Datos para Pago Móvil'];
-        if (p.banks.length === 1) lines.push(`Banco: ${bankLabel(p.banks[0])}`);
-        else if (p.banks.length > 1) lines.push(`Bancos: ${p.banks.map(bankLabel).join(', ')}`);
-        if (p.phoneNumber) lines.push(`Teléfono: ${formatPhone(p)}`);
-        if (p.docNumber) lines.push(`${docLabel(p)}: ${formatDoc(p)}`);
+        // Un solo código de banco: si hay varios, el banco que lee el texto
+        // no sabe cuál usar. Los demás van al final, solo con el nombre.
+        const lines = ['Pago Móvil'];
+        if (p.banks.length) lines.push(`Banco: ${p.banks[0]} ${bankName(p.banks[0]) || ''}`.trim());
+        if (p.phoneNumber) lines.push(`Teléfono: ${plainPhone(p)}`);
+        if (p.docNumber) lines.push(`${docLabel(p)}: ${plainDoc(p)}`);
+        if (amountBs != null) lines.push(`Monto: ${plainAmount(amountBs)}`);
+        if (p.banks.length > 1) lines.push(`También en: ${p.banks.slice(1).map((c) => bankName(c) || c).join(', ')}`);
         return lines;
     }
     const lines = ['Datos para Transferencia'];
@@ -2004,7 +2014,7 @@ const profileLines = (p) => {
     if (bankName(code)) lines.push(`Banco: ${bankLabel(code)}`);
     if (p.account) lines.push(`Cuenta: ${p.account}`);
     if (p.holder) lines.push(`Titular: ${p.holder}`);
-    if (p.docNumber) lines.push(`${docLabel(p)}: ${formatDoc(p)}`);
+    if (p.docNumber) lines.push(`${docLabel(p)}: ${plainDoc(p)}`);
     return lines;
 };
 
@@ -2351,13 +2361,33 @@ const renderShareRates = () => {
     refreshIcons();
 };
 
+// Monto a pagar en bolívares (a tasa BCV, o Euro BCV si el monto está en euros)
+const shareAmountBs = () => {
+    if (!(data.amount > 0)) return null;
+    if (isBsMode()) return data.amount;
+    const rate = officialRate();
+    return rate > 0 ? data.amount * rate : null;
+};
+
 const buildShareMessage = () => {
-    const lines = [`Monto: ${amountLabel()}`];
-    SHARE_OPTIONS
+    const rateLines = SHARE_OPTIONS
         .filter((k) => shareRates.includes(k) && isShareOptionAvailable(k))
-        .forEach((k) => lines.push(`${shareOptionTitle(k)}: ${shareOptionValue(k)}`));
+        .map((k) => `${shareOptionTitle(k)}: ${shareOptionValue(k)}`);
 
     const profile = getProfile(shareSelectedProfile);
+    if (profile?.type === 'pm') {
+        // Los datos del Pago Móvil van primero y solos, con el monto en Bs,
+        // para que "Pegar datos" del banco llene cada campo en su lugar.
+        // El monto original y las tasas quedan abajo como referencia.
+        return [
+            ...profileLines(profile, shareAmountBs()),
+            '',
+            `Referencia: ${amountLabel()}`,
+            ...rateLines,
+        ].join('\n');
+    }
+
+    const lines = [`Monto: ${amountLabel()}`, ...rateLines];
     if (profile) lines.push('', ...profileLines(profile));
     return lines.join('\n');
 };
