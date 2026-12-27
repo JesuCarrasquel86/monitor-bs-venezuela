@@ -16,9 +16,18 @@
     const LOOP_DELAY_MS = 350;      // pausa entre lecturas en vivo
     const FRAME_W = 0.84;           // recuadro: fracción del ancho de la vista
     const FRAME_H = 0.42;           // recuadro: fracción del alto de la vista
-    // Tesseract lee mejor letras medianas que gigantes: primero se lee la imagen
-    // reducida (el precio suele ser lo más grande) y, si no sale nada, más grande.
-    const PASS_WIDTHS = [640, 1200];
+    // Pasadas de lectura, en orden; se para en la primera que da un precio claro.
+    // - 'red': canal rojo con contraste estirado. Las etiquetas de colores
+    //   (naranja, amarillo, rojo) quedan casi blancas y los números oscuros
+    //   resaltan; con esto se leyó bien la etiqueta "REF 3,99" naranja.
+    // - 'luma': gris normal, para etiquetas blancas o con letras de color.
+    // Tesseract lee mejor letras medianas que gigantes, por eso se reduce.
+    const PASSES = [
+        { channel: 'red', psm: '6', width: 640 },
+        { channel: 'red', psm: '6', width: 1100 },
+        { channel: 'luma', psm: '3', width: 640 },
+        { channel: 'luma', psm: '3', width: 1200 },
+    ];
 
     const el = (id) => document.getElementById(id);
 
@@ -72,10 +81,6 @@
                         setStatus(`Preparando el lector… ${Math.round(m.progress * 100)}%`);
                     }
                 },
-            });
-            await w.setParameters({
-                tessedit_char_whitelist: '0123456789.,$€BbSsRrEeFfUuDd ',
-                tessedit_pageseg_mode: '3', // automático: fue el que mejor leyó etiquetas en pruebas
             });
             ocr = w;
             return w;
@@ -156,7 +161,7 @@
         if (useBtn) useBtn.disabled = !c;
         if (!c) {
             box.innerHTML = `<p class="scan-hint" id="scan-hint">${photoMode
-                ? 'No encontré un precio en la foto. Prueba con otra más de cerca.'
+                ? 'No lo encontré solo. Toca el precio en la foto.'
                 : 'Apunta al precio y ponlo dentro del recuadro.'}</p>`;
             return;
         }
@@ -210,12 +215,37 @@
         return canvas;
     };
 
-    const resize = (src, srcW, srcH, maxW) => {
-        const scale = Math.min(1, maxW / srcW);
+    // Reduce la imagen y la pasa a gris (canal rojo o luminancia) con el
+    // contraste estirado entre el 1% más oscuro y el 1% más claro.
+    const prepare = (src, srcW, srcH, maxW, channel) => {
+        const scale = Math.min(1.5, maxW / srcW);
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(srcW * scale);
         canvas.height = Math.round(srcH * scale);
-        canvas.getContext('2d').drawImage(src, 0, 0, canvas.width, canvas.height);
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const px = img.data;
+        const n = px.length / 4;
+        const gray = new Uint8Array(n);
+        const hist = new Uint32Array(256);
+        for (let i = 0; i < n; i++) {
+            const r = px[i * 4];
+            const v = channel === 'red' ? r : (r * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000;
+            gray[i] = v;
+            hist[gray[i]]++;
+        }
+        const cut = n * 0.01;
+        let lo = 0;
+        let hi = 255;
+        for (let acc = 0, v = 0; v < 256; v++) { acc += hist[v]; if (acc > cut) { lo = v; break; } }
+        for (let acc = 0, v = 255; v >= 0; v--) { acc += hist[v]; if (acc > cut) { hi = v; break; } }
+        const k = 255 / Math.max(1, hi - lo);
+        for (let i = 0; i < n; i++) {
+            const v = Math.max(0, Math.min(255, (gray[i] - lo) * k));
+            px[i * 4] = v; px[i * 4 + 1] = v; px[i * 4 + 2] = v;
+        }
+        ctx.putImageData(img, 0, 0);
         return canvas;
     };
 
@@ -225,14 +255,49 @@
     const recognize = async (src, srcW, srcH) => {
         const w = await getOcr();
         let best = [];
-        for (const maxW of PASS_WIDTHS) {
-            const { data } = await w.recognize(resize(src, srcW, srcH, maxW), {}, { text: true, blocks: true });
+        for (const pass of PASSES) {
+            await w.setParameters({ tessedit_pageseg_mode: pass.psm });
+            const { data } = await w.recognize(prepare(src, srcW, srcH, pass.width, pass.channel), {}, { text: true, blocks: true });
             const found = extractPrices(data);
             if (isClear(found)) return found;
             if (!best.length) best = found;
-            if (srcW <= maxW) break; // ya se leyó a tamaño completo
         }
         return best;
+    };
+
+    // En una foto entera el precio es una parte chica y el lector se pierde
+    // entre tantas cosas. Al tocar el precio se lee solo un recuadro alrededor
+    // del toque, como si se hubiera apuntado con la cámara.
+    const TAP_W = 0.7;      // ancho del recuadro: fracción del ancho de la foto
+    const TAP_RATIO = 0.5;  // alto = ancho × esto
+
+    const tapToRegion = (img, clientX, clientY) => {
+        const box = img.getBoundingClientRect();
+        const W = img.naturalWidth;
+        const H = img.naturalHeight;
+        const scale = Math.min(box.width / W, box.height / H); // object-fit: contain
+        const offX = (box.width - W * scale) / 2;
+        const offY = (box.height - H * scale) / 2;
+        const x = (clientX - box.left - offX) / scale;
+        const y = (clientY - box.top - offY) / scale;
+        if (x < 0 || y < 0 || x > W || y > H) return null;
+        const w = Math.min(W, Math.round(W * TAP_W));
+        const h = Math.min(H, Math.round(w * TAP_RATIO));
+        const sx = Math.max(0, Math.min(W - w, Math.round(x - w / 2)));
+        const sy = Math.max(0, Math.min(H - h, Math.round(y - h / 2)));
+        return {
+            sx, sy, w, h,
+            // posición del recuadro en pantalla, relativa a la vista
+            view: { left: offX + sx * scale, top: offY + sy * scale, width: w * scale, height: h * scale },
+        };
+    };
+
+    const readRegion = async (img, r) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = r.w;
+        canvas.height = r.h;
+        canvas.getContext('2d').drawImage(img, r.sx, r.sy, r.w, r.h, 0, 0, r.w, r.h);
+        return recognize(canvas, r.w, r.h);
     };
 
     // ── Lectura continua ────────────────────────────────────────
@@ -312,6 +377,7 @@
         el('scan-video').classList.toggle('hidden', on);
         el('scan-photo').classList.toggle('hidden', !on);
         el('scan-view').classList.toggle('is-photo', on);
+        el('scan-tap').classList.add('hidden');
         updatePauseBtn();
     };
 
@@ -353,9 +419,11 @@
         img.onload = async () => {
             setStatus('Leyendo la foto…');
             try {
-                candidates = await recognize(img, img.naturalWidth, img.naturalHeight);
+                const found = await recognize(img, img.naturalWidth, img.naturalHeight);
+                // En la foto entera solo vale un precio claro; si no, que toque el precio
+                candidates = isClear(found) ? found : [];
                 selected = 0;
-                setStatus('');
+                setStatus(candidates.length ? '' : 'Toca el precio en la foto');
             } catch (e) {
                 setStatus('No se pudo leer la foto.');
             }
@@ -422,6 +490,31 @@
 
         el('scan-use').addEventListener('click', useAmount);
 
+        el('scan-photo').addEventListener('click', async (e) => {
+            const img = el('scan-photo');
+            if (!photoMode || busy || !img.naturalWidth) return;
+            const r = tapToRegion(img, e.clientX, e.clientY);
+            if (!r) return;
+            const mark = el('scan-tap');
+            Object.assign(mark.style, {
+                left: `${r.view.left}px`, top: `${r.view.top}px`, width: `${r.view.width}px`, height: `${r.view.height}px`,
+            });
+            mark.classList.remove('hidden');
+            busy = true;
+            setStatus('Leyendo…');
+            try {
+                const found = await readRegion(img, r);
+                candidates = found;
+                selected = 0;
+                setStatus(found.length ? '' : 'No leí un precio ahí. Toca justo sobre el número.');
+            } catch (err) {
+                setStatus('No se pudo leer la foto.');
+            } finally {
+                busy = false;
+            }
+            renderResult();
+        });
+
         // Al salir de la app se apaga la cámara; al volver se enciende de nuevo
         document.addEventListener('visibilitychange', async () => {
             if (!isOpen || photoMode) return;
@@ -431,7 +524,7 @@
     };
 
     // Para pruebas
-    window.__bainasScan = { parsePrice, extractPrices };
+    window.__bainasScan = { parsePrice, extractPrices, recognize: (img) => recognize(img, img.naturalWidth || img.width, img.naturalHeight || img.height), tapToRegion, readRegion };
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup);
     else setup();

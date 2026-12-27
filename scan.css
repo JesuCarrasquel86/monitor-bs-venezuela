@@ -205,3 +205,25 @@
     cursor: default;
     transform: none;
 }
+
+/* Foto: se toca el precio y se marca el recuadro que se lee */
+.scan-view.is-photo img {
+    cursor: crosshair;
+}
+
+.scan-tap {
+    position: absolute;
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+}
+
+.scan-tap.hidden {
+    display: none;
+}
+
+.scan-view.is-photo {
+    aspect-ratio: 3 / 4;
+    max-height: 50dvh;
+}
