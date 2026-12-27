@@ -67,7 +67,8 @@
         } catch (e) { }
     </script>
     <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
-    <link rel="stylesheet" href="style.css?v=3.5.2">
+    <link rel="stylesheet" href="style.css?v=3.5.3">
+    <link rel="stylesheet" href="scan.css?v=3.5.3">
 </head>
 
 <body>
@@ -88,6 +89,9 @@
                 </span>
                 <button id="btn-refresh" class="icon-btn" type="button" title="Actualizar tasas" aria-label="Actualizar tasas">
                     <i data-lucide="refresh-cw" class="ic" id="icon-refresh"></i>
+                </button>
+                <button id="hdr-scan" class="icon-btn" type="button" data-opens="scan-sheet" title="Escanear precio con la cámara" aria-label="Escanear precio con la cámara">
+                    <i data-lucide="scan-text" class="ic"></i>
                 </button>
                 <button id="hdr-calc" class="icon-btn" type="button" data-opens="calc-sheet" title="Calculadora" aria-label="Calculadora">
                     <i data-lucide="calculator" class="ic"></i>
@@ -737,7 +741,50 @@
         </div>
     </div>
 
-    <script src="app.js?v=3.5.2"></script>
+    <!-- ══════════════ Escanear precio con la cámara ══════════════ -->
+    <div id="scan-sheet" class="sheet-overlay hidden" aria-hidden="true">
+        <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="scan-title">
+            <div class="sheet-handle" aria-hidden="true"></div>
+            <div class="sheet-header">
+                <span class="sheet-icon"><i data-lucide="scan-text" class="ic"></i></span>
+                <h3 id="scan-title">Escanear precio</h3>
+                <div class="sheet-header-actions">
+                    <button class="icon-btn sheet-close" type="button" data-close aria-label="Cerrar">
+                        <i data-lucide="x" class="ic"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="sheet-body scan-body">
+                <div class="scan-seg seg seg-sm" id="scan-cur" role="group" aria-label="Moneda del precio">
+                    <button type="button" data-cur="usd" class="is-selected">Precio en $</button>
+                    <button type="button" data-cur="eur">Precio en €</button>
+                    <button type="button" data-cur="bs">Precio en Bs</button>
+                </div>
+                <div class="scan-view" id="scan-view">
+                    <video id="scan-video" playsinline muted autoplay></video>
+                    <img id="scan-photo" class="hidden" alt="Foto del precio">
+                    <div class="scan-tap hidden" id="scan-tap" aria-hidden="true"></div>
+                    <div class="scan-frame" aria-hidden="true"><span></span></div>
+                    <p class="scan-status" id="scan-status" role="status">Abriendo la cámara…</p>
+                </div>
+                <div class="scan-result" id="scan-result" aria-live="polite">
+                    <p class="scan-hint" id="scan-hint"><strong>Pon el precio dentro del recuadro amarillo</strong> y espera un momento. No hace falta tocar nada.</p>
+                </div>
+                <div class="scan-actions">
+                    <button id="scan-pause" class="btn-ghost" type="button"><i data-lucide="pause" class="ic-sm"></i><span>Pausar</span></button>
+                    <label class="btn-ghost scan-upload" for="scan-file"><i data-lucide="image" class="ic-sm"></i><span>Elegir foto</span></label>
+                    <input id="scan-file" type="file" accept="image/*" class="visually-hidden">
+                </div>
+                <p class="scan-privacy"><i data-lucide="shield-check" class="ic-sm"></i>La lectura se hace en tu teléfono. Las imágenes no se envían a ningún lado.</p>
+            </div>
+            <div class="sheet-footer">
+                <button id="scan-use" class="btn-primary" type="button" disabled>Usar como monto</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js?v=3.5.3"></script>
+    <script src="scan.js?v=3.5.3"></script>
 </body>
 
 </html>

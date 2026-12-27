@@ -4,7 +4,7 @@
 
 'use strict';
 
-const APP_VERSION = '3.5.2';
+const APP_VERSION = '3.5.3';
 console.log(`monitor-bs-vz v${APP_VERSION} starting...`);
 
 // ── Claves de almacenamiento (se conservan las de versiones anteriores) ──
@@ -2731,6 +2731,7 @@ const setupSettings = () => {
 //  NOVEDADES Y GUÍA DE USO
 // ══════════════════════════════════════════════════════════════
 const WHATS_NEW = [
+    { icon: 'scan-text', title: 'Escanea precios con la cámara', desc: 'Toca el botón del escáner arriba y pon el precio dentro del recuadro: te dice cuánto es en bolívares. También puedes elegir una foto y tocar el precio. Todo se lee en tu teléfono.' },
     { icon: 'shopping-cart', title: 'Suma tus compras sin perder nada', desc: 'Al sumar precios, toca uno en la lista de arriba para escribir el precio correcto o ⌫ para quitarlo, y sigue sumando con "+". Tu cuenta queda guardada aunque cambies de app, y el historial guarda cada operación para reabrirla.' },
     { icon: 'text-cursor-input', title: 'Corrige la operación', desc: 'En la calculadora, toca cualquier cifra para poner el cursor ahí y borrar o escribir en ese punto, sin borrar todo. Después de "=", toca la operación de arriba para volver a editarla.' },
     { icon: 'arrow-left-right', title: 'Precios reales de compra y venta', desc: 'El equivalente en USDT usa el precio de Binance P2P para comprar o para vender, según lo que elijas.' },
