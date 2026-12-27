@@ -30,16 +30,44 @@
     <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
     <link rel="preload" href="/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
     <script>
+        // Calcula las variables del color propio: tono base, versión legible
+        // sobre fondo oscuro y claro, y color de texto encima del acento.
+        function setCustomAccentVars(hex) {
+            var rgb = [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16); });
+            var lum = function (c) {
+                var v = c.map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+                return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+            };
+            var ratio = function (a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+            var mix = function (c, to, t) { return c.map(function (x, i) { return Math.round(x + (to[i] - x) * t); }); };
+            var ink = function (bg, to) {
+                for (var t = 0; t <= 1; t += 0.05) { var m = mix(rgb, to, t); if (ratio(m, bg) >= 4.5) return m; }
+                return to;
+            };
+            var css = function (c) { return 'rgb(' + c.join(',') + ')'; };
+            var st = document.documentElement.style;
+            st.setProperty('--custom-accent', hex);
+            st.setProperty('--custom-accent-rgb', rgb.join(', '));
+            st.setProperty('--custom-ink-dark', css(ink([18, 20, 24], [255, 255, 255])));
+            st.setProperty('--custom-ink-light', css(ink([255, 255, 255], [0, 0, 0])));
+            st.setProperty('--custom-contrast', ratio(rgb, [17, 19, 22]) >= ratio(rgb, [255, 255, 255]) ? '#111316' : '#ffffff');
+        }
         // Aplica tema y color guardados antes de pintar, para evitar un parpadeo.
         try {
             var t = localStorage.getItem('monitor-dolar-theme');
             if (!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
             document.documentElement.setAttribute('data-theme', t);
-            document.documentElement.setAttribute('data-accent', localStorage.getItem('monitor-dolar-accent') || 'yellow');
+            var a = localStorage.getItem('monitor-dolar-accent') || 'yellow';
+            var c = localStorage.getItem('monitor-dolar-accent-custom');
+            // El antiguo acento verde pasa a ser un color propio con el mismo tono.
+            if (a === 'green') { a = 'custom'; c = c || '#5f8f3e'; }
+            if (a === 'custom' && !/^#[0-9a-f]{6}$/i.test(c || '')) a = 'yellow';
+            document.documentElement.setAttribute('data-accent', a);
+            if (a === 'custom') setCustomAccentVars(c);
         } catch (e) { }
     </script>
     <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
-    <link rel="stylesheet" href="style.css?v=3.5.0">
+    <link rel="stylesheet" href="style.css?v=3.5.2">
 </head>
 
 <body>
@@ -501,7 +529,8 @@
                         </div>
                         <div class="seg seg-sm" id="accent-seg">
                             <button type="button" data-accent="yellow"><span class="swatch swatch-yellow"></span>Amarillo</button>
-                            <button type="button" data-accent="green"><span class="swatch swatch-green"></span>Verde</button>
+                            <button type="button" data-accent="custom" id="accent-custom-btn" aria-label="Elegir mi color"><span class="swatch swatch-custom"></span>Mi color</button>
+                            <input type="color" id="accent-color-input" class="accent-color-input" value="#5f8f3e" tabindex="-1" aria-hidden="true">
                         </div>
                     </div>
                     <div class="settings-row">
@@ -708,7 +737,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=3.5.0"></script>
+    <script src="app.js?v=3.5.2"></script>
 </body>
 
 </html>
