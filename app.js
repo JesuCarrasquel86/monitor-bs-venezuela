@@ -4,7 +4,7 @@
 
 'use strict';
 
-const APP_VERSION = '3.5.3';
+const APP_VERSION = '3.5.4';
 console.log(`monitor-bs-vz v${APP_VERSION} starting...`);
 
 // ── Claves de almacenamiento (se conservan las de versiones anteriores) ──
@@ -2731,6 +2731,7 @@ const setupSettings = () => {
 //  NOVEDADES Y GUÍA DE USO
 // ══════════════════════════════════════════════════════════════
 const WHATS_NEW = [
+    { icon: 'message-square-heart', title: 'Envíanos tus comentarios', desc: 'En Configuración > Enviar comentarios puedes mandarnos ideas o avisarnos si algo falla. Lo leemos todo.' },
     { icon: 'scan-text', title: 'Escanea precios con la cámara', desc: 'Toca el botón del escáner arriba y pon el precio dentro del recuadro: te dice cuánto es en bolívares. También puedes elegir una foto y tocar el precio. Todo se lee en tu teléfono.' },
     { icon: 'shopping-cart', title: 'Suma tus compras sin perder nada', desc: 'Al sumar precios, toca uno en la lista de arriba para escribir el precio correcto o ⌫ para quitarlo, y sigue sumando con "+". Tu cuenta queda guardada aunque cambies de app, y el historial guarda cada operación para reabrirla.' },
     { icon: 'text-cursor-input', title: 'Corrige la operación', desc: 'En la calculadora, toca cualquier cifra para poner el cursor ahí y borrar o escribir en ese punto, sin borrar todo. Después de "=", toca la operación de arriba para volver a editarla.' },
@@ -3205,6 +3206,7 @@ const init = () => {
     setupProfiles();
     setupShare();
     setupSettings();
+    setupFeedback();
     setupWhatsNew();
     setupInstall();
     setupMoved();
@@ -3218,6 +3220,104 @@ const init = () => {
     updateUI();
 
     fetchData().then(() => maybeShowIntro(isFirstVisit));
+};
+
+// ══════════════════════════════════════════════════════════════
+// Comentarios: se envían al Worker (/api/feedback), que los manda por correo.
+// Si el servidor no puede enviar (sin conexión o correo aún sin configurar),
+// se abre el correo del usuario con el texto ya escrito.
+// ══════════════════════════════════════════════════════════════
+const FEEDBACK_EMAIL = 'j.e.carrasquel86@gmail.com';
+const FEEDBACK_MAX = 2000;
+const FEEDBACK_KIND_LABEL = { idea: 'Idea', problema: 'Problema', otro: 'Comentario' };
+let feedbackKind = 'idea';
+
+const setFeedbackKind = (kind) => {
+    feedbackKind = FEEDBACK_KIND_LABEL[kind] ? kind : 'idea';
+    document.querySelectorAll('#feedback-kind [data-kind]').forEach((b) => {
+        const sel = b.dataset.kind === feedbackKind;
+        b.classList.toggle('is-selected', sel);
+        b.setAttribute('aria-selected', String(sel));
+    });
+};
+
+const openFeedbackMailto = (message, contact) => {
+    const subject = `[Bainas] ${FEEDBACK_KIND_LABEL[feedbackKind]}`;
+    const body = `${message}\n\n──────────\nContacto: ${contact || '(no dejó)'}\nVersión: ${APP_VERSION}`;
+    window.location.href = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+};
+
+const setupFeedback = () => {
+    const form = $('feedback-form');
+    const text = $('feedback-message');
+    const contact = $('feedback-contact');
+    const btn = $('feedback-send');
+    if (!form || !text || !btn) return;
+
+    const updateCount = () => setText('feedback-count', `${text.value.length} / ${FEEDBACK_MAX}`);
+    text.addEventListener('input', updateCount);
+    document.querySelectorAll('#feedback-kind [data-kind]').forEach((b) => {
+        b.addEventListener('click', () => setFeedbackKind(b.dataset.kind));
+    });
+    openHooks['feedback-sheet'] = () => { updateCount(); setTimeout(() => text.focus(), 250); };
+
+    let sending = false;
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (sending) return;
+        const message = text.value.trim();
+        const who = (contact?.value || '').trim();
+        if (message.length < 3) {
+            showToast('Escribe tu comentario primero', true);
+            text.focus();
+            return;
+        }
+
+        sending = true;
+        btn.disabled = true;
+        setText('feedback-send-label', 'Enviando…');
+        let ok = false;
+        try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 15000);
+            const res = await fetch('/api/feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    kind: feedbackKind,
+                    message,
+                    contact: who,
+                    version: APP_VERSION,
+                    website: $('feedback-website')?.value || '',
+                }),
+                signal: ctrl.signal,
+            });
+            clearTimeout(timer);
+            ok = res.ok;
+            if (res.status === 400) {
+                showToast('Revisa tu comentario e intenta de nuevo', true);
+                return;
+            }
+        } catch (err) {
+            console.warn('feedback: no se pudo enviar', err);
+        } finally {
+            sending = false;
+            btn.disabled = false;
+            setText('feedback-send-label', 'Enviar');
+        }
+
+        if (ok) {
+            text.value = '';
+            if (contact) contact.value = '';
+            setFeedbackKind('idea');
+            updateCount();
+            closeOverlay('feedback-sheet');
+            showToast('¡Gracias! Recibimos tu comentario', false, 2800);
+        } else {
+            showToast('Te abrimos tu correo para enviarlo desde ahí', false, 3200);
+            openFeedbackMailto(message, who);
+        }
+    });
 };
 
 if (document.readyState === 'loading') {

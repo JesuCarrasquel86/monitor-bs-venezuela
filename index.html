@@ -67,8 +67,8 @@
         } catch (e) { }
     </script>
     <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
-    <link rel="stylesheet" href="style.css?v=3.5.3">
-    <link rel="stylesheet" href="scan.css?v=3.5.3">
+    <link rel="stylesheet" href="style.css?v=3.5.4">
+    <link rel="stylesheet" href="scan.css?v=3.5.4">
 </head>
 
 <body>
@@ -650,6 +650,14 @@
                         </div>
                         <i data-lucide="chevron-right" class="ic-sm row-chevron"></i>
                     </button>
+                    <button class="settings-row settings-row-btn" type="button" data-opens="feedback-sheet">
+                        <span class="settings-row-icon"><i data-lucide="message-square-heart" class="ic-sm"></i></span>
+                        <div class="settings-row-text">
+                            <p class="settings-row-title">Enviar comentarios</p>
+                            <p class="settings-row-sub">Ideas, problemas o lo que quieras decirnos</p>
+                        </div>
+                        <i data-lucide="chevron-right" class="ic-sm row-chevron"></i>
+                    </button>
                     <a class="settings-row settings-row-btn" href="privacidad.html">
                         <span class="settings-row-icon"><i data-lucide="shield-check" class="ic-sm"></i></span>
                         <div class="settings-row-text">
@@ -661,6 +669,43 @@
 
                 <p class="settings-version" id="settings-version"></p>
             </div>
+        </div>
+    </div>
+
+    <!-- ══════════════ Comentarios ══════════════ -->
+    <div id="feedback-sheet" class="sheet-overlay hidden" aria-hidden="true">
+        <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
+            <div class="sheet-handle" aria-hidden="true"></div>
+            <div class="sheet-header">
+                <span class="sheet-icon"><i data-lucide="message-square-heart" class="ic"></i></span>
+                <h3 id="feedback-title">Enviar comentarios</h3>
+                <div class="sheet-header-actions">
+                    <button class="icon-btn sheet-close" type="button" data-close aria-label="Cerrar">
+                        <i data-lucide="x" class="ic"></i>
+                    </button>
+                </div>
+            </div>
+            <form class="sheet-body" id="feedback-form" novalidate>
+                <p class="sheet-intro">¿Una idea, algo que falla o algo que te gusta? Escríbelo aquí y le llega directo al
+                    creador de Bainas. Lo leemos todo.</p>
+                <div class="seg seg-lg" id="feedback-kind" role="tablist" aria-label="Tipo de comentario">
+                    <button type="button" role="tab" data-kind="idea" class="is-selected" aria-selected="true"><i data-lucide="lightbulb" class="ic-sm"></i>Idea</button>
+                    <button type="button" role="tab" data-kind="problema" aria-selected="false"><i data-lucide="bug" class="ic-sm"></i>Problema</button>
+                    <button type="button" role="tab" data-kind="otro" aria-selected="false"><i data-lucide="message-circle" class="ic-sm"></i>Otro</button>
+                </div>
+                <label class="feedback-label" for="feedback-message">Tu comentario</label>
+                <textarea id="feedback-message" class="field-input feedback-text" rows="5" maxlength="2000"
+                    placeholder="Cuéntanos qué piensas…" required></textarea>
+                <p class="feedback-count" id="feedback-count" aria-live="polite">0 / 2000</p>
+                <label class="feedback-label" for="feedback-contact">Tu correo o WhatsApp <span class="feedback-optional">(opcional, solo si quieres respuesta)</span></label>
+                <input id="feedback-contact" class="field-input" type="text" maxlength="120" autocomplete="email"
+                    placeholder="tucorreo@ejemplo.com">
+                <input type="text" name="website" id="feedback-website" class="feedback-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+                <button id="feedback-send" class="btn-primary" type="submit">
+                    <i data-lucide="send" class="ic-sm"></i><span id="feedback-send-label">Enviar</span>
+                </button>
+                <p class="feedback-note">Solo enviamos lo que escribas aquí, la versión de la app y el tipo de navegador.</p>
+            </form>
         </div>
     </div>
 
@@ -783,8 +828,8 @@
         </div>
     </div>
 
-    <script src="app.js?v=3.5.3"></script>
-    <script src="scan.js?v=3.5.3"></script>
+    <script src="app.js?v=3.5.4"></script>
+    <script src="scan.js?v=3.5.4"></script>
 </body>
 
 </html>
