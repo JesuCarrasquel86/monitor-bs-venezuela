@@ -17,6 +17,12 @@
     "binding": "ASSETS",
     // Solo la raíz pasa por worker.js (para mostrar la landing en bainas.app);
     // el resto de archivos se sirve directo, sin gastar invocaciones.
-    "run_worker_first": ["/", "/index.html"]
-  }
+    "run_worker_first": ["/", "/index.html", "/api/feedback"]
+  },
+  // Comentarios de la app: el Worker los manda por correo (Cloudflare Email
+  // Service). Solo puede enviar a esta dirección, que debe estar verificada en
+  // la cuenta, y el dominio bainas.app debe estar dado de alta para enviar.
+  "send_email": [
+    { "name": "FEEDBACK_MAIL", "destination_address": "j.e.carrasquel86@gmail.com" }
+  ]
 }
