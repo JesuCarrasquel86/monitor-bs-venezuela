@@ -17,6 +17,20 @@ const FEEDBACK_FROM = { email: 'comentarios@bainas.app', name: 'Bainas App' };
 const FEEDBACK_KINDS = { idea: 'Idea', problema: 'Problema', otro: 'Comentario' };
 const FEEDBACK_MAX = 2000;
 
+/* ── Digital Asset Links para la app de Android (TWA en Google Play) ──
+   Sin esto, la app abre con barra de navegador arriba. Huellas SHA-256:
+   - upload: la llave con la que se firma el .aab que se sube a Play.
+   - Agregar aquí la huella de "Firma de apps de Google Play" (Play Console →
+     Prueba y lanza → Configuración → Integridad de la app) al crear la app. */
+const ANDROID_PACKAGE = 'app.bainas.twa';
+const ANDROID_FINGERPRINTS = [
+    '2B:5F:45:04:69:35:43:B6:D9:BE:75:52:90:71:B8:9C:97:07:EC:FB:0D:6A:32:8B:35:98:9F:A6:B9:BD:B8:AC',
+];
+const assetLinks = () => new Response(JSON.stringify([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: ANDROID_FINGERPRINTS },
+}]), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } });
+
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -87,6 +101,7 @@ export default {
         const url = new URL(request.url);
 
         if (url.pathname === '/api/feedback') return handleFeedback(request, env);
+        if (url.pathname === '/.well-known/assetlinks.json') return assetLinks();
 
         if (url.hostname === `www.${LANDING_HOST}`) {
             url.hostname = LANDING_HOST;

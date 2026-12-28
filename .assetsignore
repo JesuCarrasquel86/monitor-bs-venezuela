@@ -8,3 +8,4 @@ branding
 *.ps1
 .git
 .wrangler
+android

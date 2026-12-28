@@ -1,0 +1,59 @@
+{
+  "packageId": "app.bainas.twa",
+  "host": "app.bainas.app",
+  "name": "Bainas",
+  "launcherName": "Bainas",
+  "display": "standalone",
+  "themeColor": "#0D1723",
+  "themeColorDark": "#000000",
+  "navigationColor": "#000000",
+  "navigationColorDark": "#000000",
+  "navigationDividerColor": "#000000",
+  "navigationDividerColorDark": "#000000",
+  "backgroundColor": "#0D1723",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://app.bainas.app/icons/icon-512.png",
+  "maskableIconUrl": "https://app.bainas.app/icons/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./bainas-upload.keystore",
+    "alias": "bainas"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "Actualizar tasas",
+      "shortName": "Actualizar",
+      "url": "https://app.bainas.app/?action=refresh",
+      "chosenIconUrl": "https://app.bainas.app/icons/icon-96.png"
+    }
+  ],
+  "generatorApp": "unknown",
+  "webManifestUrl": "https://app.bainas.app/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://app.bainas.app/",
+  "minSdkVersion": 24,
+  "orientation": "portrait-primary",
+  "fingerprints": [
+    {
+      "name": "upload",
+      "value": "2B:5F:45:04:69:35:43:B6:D9:BE:75:52:90:71:B8:9C:97:07:EC:FB:0D:6A:32:8B:35:98:9F:A6:B9:BD:B8:AC"
+    }
+  ],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "",
+  "displayOverride": [],
+  "appVersion": "1.0.0"
+}
