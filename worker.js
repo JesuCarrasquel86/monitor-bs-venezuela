@@ -20,10 +20,15 @@ const FEEDBACK_MAX = 2000;
 /* ── Digital Asset Links para la app de Android (TWA en Google Play) ──
    Sin esto, la app abre con barra de navegador arriba. Huellas SHA-256:
    - upload: la llave con la que se firma el .aab que se sube a Play.
-   - Agregar aquí la huella de "Firma de apps de Google Play" (Play Console →
-     Prueba y lanza → Configuración → Integridad de la app) al crear la app. */
+   - Firma de apps de Google Play: Play Console → Prueba y lanza →
+     Configuración → Integridad de la app → Firma de apps. */
 const ANDROID_PACKAGE = 'app.bainas.twa';
 const ANDROID_FINGERPRINTS = [
+    // Firma de apps de Google Play (las tres que muestra Play Console)
+    '57:43:4A:5F:EA:CF:64:B0:09:FD:2C:EC:47:0A:2A:C9:DA:DA:2C:FF:D8:B3:28:DD:C3:BE:91:DE:4B:BF:01:B8',
+    'BC:D3:2E:94:BB:94:31:A7:20:AC:5C:99:1B:31:EC:34:E5:BB:34:B0:7D:BE:1D:F3:7C:D3:78:1F:31:0E:BA:B1',
+    'CA:CE:8B:B0:21:D6:82:CD:BD:38:87:07:32:92:1F:C6:9D:E4:4C:6F:2D:C5:D4:81:A4:B9:6C:06:F8:EF:72:5C',
+    // Llave de subida (para el .apk de prueba instalado a mano)
     '2B:5F:45:04:69:35:43:B6:D9:BE:75:52:90:71:B8:9C:97:07:EC:FB:0D:6A:32:8B:35:98:9F:A6:B9:BD:B8:AC',
 ];
 const assetLinks = () => new Response(JSON.stringify([{
